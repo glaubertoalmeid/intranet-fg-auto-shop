@@ -399,39 +399,7 @@
 // ============================================================
 // CONFIG (regras replicadas das planilhas Shopee e ML)
 // ============================================================
-const DEFAULT_CONFIG = {
-  margem: 0.15,
-  imposto: 0.05,
-  tacos: 0,
-  divisor_cubico: 6000,
-  ml_comissao_classico: 0.12,
-  ml_comissao_premium: 0.17,
-  shopee_faixas: [
-    { min: 0,   max: 79.99,     comissao: 0.20, fixa: 4  },
-    { min: 80,  max: 99.99,     comissao: 0.14, fixa: 16 },
-    { min: 100, max: 199.99,    comissao: 0.14, fixa: 20 },
-    { min: 200, max: 499.99,    comissao: 0.14, fixa: 26 },
-    { min: 500, max: 999999999, comissao: 0.14, fixa: 26 }
-  ],
-  ml_frete: [
-    { label: 'Até 0,3 kg',      min: 0,    max: 0.3,  frete: [[18.99,5.65],[48.99,6.55],[78.99,7.75],[99.99,12.35],[119.99,14.35],[149.99,16.45],[199.99,18.45],[999999,20.95]] },
-    { label: 'De 0,3 a 0,5 kg', min: 0.3,  max: 0.5,  frete: [[18.99,5.95],[48.99,6.65],[78.99,7.85],[99.99,13.25],[119.99,15.45],[149.99,17.65],[199.99,19.85],[999999,22.55]] },
-    { label: 'De 0,5 a 1 kg',   min: 0.5,  max: 1,    frete: [[18.99,6.05],[48.99,6.75],[78.99,7.95],[99.99,13.85],[119.99,16.15],[149.99,18.45],[199.99,20.75],[999999,23.65]] },
-    { label: 'De 1 a 1,5 kg',   min: 1,    max: 1.5,  frete: [[18.99,6.15],[48.99,6.85],[78.99,8.05],[99.99,14.15],[119.99,16.45],[149.99,18.85],[199.99,21.15],[999999,24.65]] },
-    { label: 'De 1,5 a 2 kg',   min: 1.5,  max: 2,    frete: [[18.99,6.25],[48.99,6.95],[78.99,8.15],[99.99,14.45],[119.99,16.85],[149.99,19.25],[199.99,21.65],[999999,24.65]] },
-    { label: 'De 2 a 3 kg',     min: 2,    max: 3,    frete: [[18.99,6.35],[48.99,7.95],[78.99,8.55],[99.99,15.75],[119.99,18.35],[149.99,21.05],[199.99,23.65],[999999,26.25]] },
-    { label: 'De 3 a 4 kg',     min: 3,    max: 4,    frete: [[18.99,6.45],[48.99,8.15],[78.99,8.95],[99.99,17.05],[119.99,19.85],[149.99,22.65],[199.99,25.55],[999999,28.35]] },
-    { label: 'De 4 a 5 kg',     min: 4,    max: 5,    frete: [[18.99,6.55],[48.99,8.35],[78.99,9.75],[99.99,18.45],[119.99,21.55],[149.99,24.65],[199.99,27.75],[999999,30.75]] },
-    { label: 'De 5 a 6 kg',     min: 5,    max: 6,    frete: [[18.99,6.65],[48.99,8.55],[78.99,9.95],[99.99,25.45],[119.99,28.55],[149.99,32.65],[199.99,35.75],[999999,39.75]] },
-    { label: 'De 6 a 7 kg',     min: 6,    max: 7,    frete: [[18.99,6.75],[48.99,8.75],[78.99,10.15],[99.99,27.05],[119.99,31.05],[149.99,36.05],[199.99,40.05],[999999,44.05]] },
-    { label: 'De 7 a 8 kg',     min: 7,    max: 8,    frete: [[18.99,6.85],[48.99,8.95],[78.99,10.35],[99.99,28.85],[119.99,33.65],[149.99,38.45],[199.99,43.25],[999999,48.05]] },
-    { label: 'De 8 a 9 kg',     min: 8,    max: 9,    frete: [[18.99,6.95],[48.99,9.15],[78.99,10.55],[99.99,29.65],[119.99,34.55],[149.99,39.55],[199.99,44.45],[999999,49.35]] },
-    { label: 'De 9 a 11 kg',    min: 9,    max: 11,   frete: [[18.99,7.05],[48.99,9.55],[78.99,10.95],[99.99,41.25],[119.99,48.05],[149.99,54.95],[199.99,61.75],[999999,68.65]] },
-    { label: 'De 11 a 13 kg',   min: 11,   max: 13,   frete: [[18.99,7.15],[48.99,9.95],[78.99,11.35],[99.99,42.15],[119.99,49.25],[149.99,56.25],[199.99,63.25],[999999,70.25]] },
-    { label: 'De 13 a 15 kg',   min: 13,   max: 15,   frete: [[18.99,7.25],[48.99,10.35],[78.99,11.75],[99.99,43.25],[119.99,50.45],[149.99,57.65],[199.99,65.05],[999999,72.25]] },
-    { label: 'Acima de 15 kg',  min: 15,   max: 999,  frete: [[18.99,7.55],[48.99,11.15],[78.99,12.55],[99.99,49.05],[119.99,57.25],[149.99,65.45],[199.99,73.55],[999999,81.75]] },
-  ]
-};
+/* PANTERA_SHARED_PRICING */
 
 let CONFIG = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
 let catalog = [];
@@ -459,45 +427,16 @@ function getFaixaShopee(preco) {
   return CONFIG.shopee_faixas.find(f => preco >= f.min && preco <= f.max) || CONFIG.shopee_faixas[CONFIG.shopee_faixas.length-1];
 }
 
-function calcPrecoML(custo, embalagem, pesoKg, comissao) {
-  comissao = comissao || CONFIG.ml_comissao_classico;
-  const extra=arguments[4]||0;
-  let pv=(custo+embalagem+extra)/(1-comissao-CONFIG.imposto-CONFIG.tacos-CONFIG.margem);
-  for (let i = 0; i < 20; i++) {
-    const frete = getFreteMl(pesoKg || 0, pv);
-    const pvNovo=(custo+embalagem+extra+frete)/(1-comissao-CONFIG.imposto-CONFIG.tacos-CONFIG.margem);
-    if (Math.abs(pvNovo - pv) < 0.01) { pv = pvNovo; break; }
-    pv = pvNovo;
-  }
-  pv = Math.ceil(pv * 100) / 100;
-  const frete = getFreteMl(pesoKg || 0, pv);
-  const taxaML = pv * comissao;
-  const imposto = pv * CONFIG.imposto;
-  const tacos=pv*CONFIG.tacos;
-  const custos=custo+embalagem+extra+frete+taxaML+imposto+tacos;
-  const lucro = pv - custos;
-  const mc = lucro / pv;
-  return {pv,taxaML,imposto,tacos,frete,custos,lucro,mc,comissao};
+function calcPrecoML(custo, embalagem, pesoKg, comissao, extra=0, medidas) {
+  const c={...CONFIG,ml_comissao_classico:comissao};
+  const r=calculatePrice({platform:'ml',modality:'classico',cost:custo,packagingCost:embalagem,extraCost:extra,...medidas},c);
+  const pv=r.salePrice,taxaML=pv*comissao,imposto=pv*CONFIG.imposto,tacos=pv*CONFIG.tacos;
+  return {pv,taxaML,imposto,tacos,frete:r.fee,custos:pv-r.profit,lucro:r.profit,mc:r.margin,comissao};
 }
-
-function calcPrecoShopee(custo, embalagem, extra) {
-  extra=extra||0;
-  let pv=(custo+embalagem+extra)/(1-.14-CONFIG.imposto-CONFIG.tacos-CONFIG.margem);
-  for (let i = 0; i < 30; i++) {
-    const faixa = getFaixaShopee(pv);
-    const pvNovo=(custo+embalagem+extra+faixa.fixa)/(1-faixa.comissao-CONFIG.imposto-CONFIG.tacos-CONFIG.margem);
-    if (Math.abs(pvNovo - pv) < 0.01) { pv = pvNovo; break; }
-    pv = pvNovo;
-  }
-  pv = Math.ceil(pv * 100) / 100;
-  const faixa = getFaixaShopee(pv);
-  const taxaShopee = pv * faixa.comissao;
-  const imposto = pv * CONFIG.imposto;
-  const tacos=pv*CONFIG.tacos;
-  const custos=custo+embalagem+extra+faixa.fixa+taxaShopee+imposto+tacos;
-  const lucro = pv - custos;
-  const mc = lucro / pv;
-  return {pv,taxaShopee,taxaFixa:faixa.fixa,imposto,tacos,custos,lucro,mc,faixa};
+function calcPrecoShopee(custo, embalagem, extra=0) {
+  const r=calculatePrice({platform:'shopee',cost:custo,packagingCost:embalagem,extraCost:extra},CONFIG);
+  const pv=r.salePrice,faixa=getFaixaShopee(pv);
+  return {pv,taxaShopee:pv*faixa.comissao,taxaFixa:r.fee,imposto:pv*CONFIG.imposto,tacos:pv*CONFIG.tacos,custos:pv-r.profit,lucro:r.profit,mc:r.margin,faixa};
 }
 
 // ============================================================
@@ -543,8 +482,9 @@ function atualizarResumoPeso(){const p=dadosPeso();document.getElementById('sum-
 // CALCULADORA
 // ============================================================
 function calcular() {
+ lastCalcResult=null; document.getElementById("resultado-area").textContent="";
   const custo = parseFloat(document.getElementById('c-custo').value);
-  const embalagem = parseFloat(document.getElementById('c-embalagem').value) || 1.5;
+  const embalagem = Number(document.getElementById('c-embalagem').value);
   const extra=parseFloat(document.getElementById('c-extra').value)||0;
   const plat = document.getElementById('c-plataforma').value;
   const nome = document.getElementById('c-nome').value || 'Produto';
@@ -559,9 +499,9 @@ function calcular() {
   const usaShopee = plat === 'shopee' || plat === 'ambas';
 
   const mlClassico = usaML && (modalidade === 'classico' || modalidade === 'ambas_ml')
-    ? calcPrecoML(custo,embalagem,pesoConsiderado,CONFIG.ml_comissao_classico,extra):null;
+    ? calcPrecoML(custo,embalagem,pesoConsiderado,CONFIG.ml_comissao_classico,extra,{weight:peso,height:alt,width:lar,length:comp}):null;
   const mlPremium = usaML && (modalidade === 'premium' || modalidade === 'ambas_ml')
-    ? calcPrecoML(custo,embalagem,pesoConsiderado,CONFIG.ml_comissao_premium,extra):null;
+    ? calcPrecoML(custo,embalagem,pesoConsiderado,CONFIG.ml_comissao_premium,extra,{weight:peso,height:alt,width:lar,length:comp}):null;
   const spRes=usaShopee?calcPrecoShopee(custo,embalagem,extra):null;
 
   lastCalcResult={sku,nome,custo,embalagem,extra,plat,modalidade,peso,alt,lar,comp,pesoCubico,pesoConsiderado,mlClassico,mlPremium,spRes};
@@ -723,7 +663,7 @@ function previewEdicao() {
   const p = catalog.find(x => x.id == _editId);
   if (!p) return;
   const custo = parseFloat(document.getElementById('m-custo').value) || 0;
-  const emb = parseFloat(document.getElementById('m-embalagem').value) || 1.5;
+  const emb = Number(document.getElementById('m-embalagem').value);
   const extra=parseFloat(document.getElementById('m-extra').value)||0;
 
   let pvNovo, lucroNovo, mcNovo;
@@ -731,13 +671,13 @@ function previewEdicao() {
     const r=calcPrecoShopee(custo,emb,extra);
     pvNovo = r.pv; lucroNovo = r.lucro; mcNovo = r.mc;
   } else {
-    const peso = parseFloat(document.getElementById('m-peso').value) || 0.3;
-    const alt  = parseFloat(document.getElementById('m-altura').value) || 10;
-    const lar  = parseFloat(document.getElementById('m-largura').value) || 10;
-    const comp = parseFloat(document.getElementById('m-comprimento').value) || 10;
+    const peso = parseFloat(document.getElementById('m-peso').value) || 0;
+    const alt  = parseFloat(document.getElementById('m-altura').value) || 0;
+    const lar  = parseFloat(document.getElementById('m-largura').value) || 0;
+    const comp = parseFloat(document.getElementById('m-comprimento').value) || 0;
     const pesoC=Math.max(peso,(alt*lar*comp)/(CONFIG.divisor_cubico||6000));
     const comissao = p.modalidade === 'Premium' ? CONFIG.ml_comissao_premium : CONFIG.ml_comissao_classico;
-    const r=calcPrecoML(custo,emb,pesoC,comissao,extra);
+    const r=calcPrecoML(custo,emb,pesoC,comissao,extra,{weight:peso,height:alt,width:lar,length:comp});
     pvNovo = r.pv; lucroNovo = r.lucro; mcNovo = r.mc;
   }
 
@@ -746,10 +686,11 @@ function previewEdicao() {
 }
 
 async function salvarEdicao() {
-  const p = catalog.find(x => x.id == _editId);
-  if (!p) return;
+  const original = catalog.find(x => x.id == _editId);
+  if (!original) return;
+  const p = {...original};
   const custo = parseFloat(document.getElementById('m-custo').value) || 0;
-  const emb = parseFloat(document.getElementById('m-embalagem').value) || 1.5;
+  const emb = Number(document.getElementById('m-embalagem').value);
   const extra=parseFloat(document.getElementById('m-extra').value)||0;
   p.custo = custo;
   p.embalagem = emb;
@@ -759,18 +700,18 @@ async function salvarEdicao() {
     const r=calcPrecoShopee(custo,emb,extra);
     p.pv = r.pv; p.lucro = r.lucro; p.mc = r.mc;
   } else {
-    p.peso = parseFloat(document.getElementById('m-peso').value) || 0.3;
-    p.alt  = parseFloat(document.getElementById('m-altura').value) || 10;
-    p.lar  = parseFloat(document.getElementById('m-largura').value) || 10;
-    p.comp = parseFloat(document.getElementById('m-comprimento').value) || 10;
+    p.peso = parseFloat(document.getElementById('m-peso').value) || 0;
+    p.alt  = parseFloat(document.getElementById('m-altura').value) || 0;
+    p.lar  = parseFloat(document.getElementById('m-largura').value) || 0;
+    p.comp = parseFloat(document.getElementById('m-comprimento').value) || 0;
     const pesoC=Math.max(p.peso,(p.alt*p.lar*p.comp)/(CONFIG.divisor_cubico||6000));
     const comissao = p.modalidade === 'Premium' ? CONFIG.ml_comissao_premium : CONFIG.ml_comissao_classico;
-    const r=calcPrecoML(custo,emb,pesoC,comissao,extra);
+    const r=calcPrecoML(custo,emb,pesoC,comissao,extra,{weight:p.peso,height:p.alt,width:p.lar,length:p.comp});
     p.pv = r.pv; p.lucro = r.lucro; p.mc = r.mc;
   }
   p.pesoCubico=(p.alt*p.lar*p.comp)/(CONFIG.divisor_cubico||6000);p.pesoConsiderado=Math.max(p.peso,p.pesoCubico);const response=await fetch('/api/pricing/'+p.id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({cost:p.custo,packagingCost:p.embalagem,extraCost:p.extra,weight:p.peso,height:p.alt,width:p.lar,length:p.comp,cubicWeight:p.pesoCubico,chargedWeight:p.pesoConsiderado,salePrice:p.pv,profit:p.lucro,margin:p.mc})});if(!response.ok){toast('Não foi possível atualizar','error');return}
   fecharModal();
-  renderCatalog();
+  await carregarCatalogo();
   toast('Produto atualizado', 'success');
 }
 
@@ -805,19 +746,20 @@ function handleCSV(evt) {
 }
 
 function processarImportacao(rows) {
+ importResults=[];
   importResults = rows.map(row => {
     const sku = row.sku || '';
     const nome = row.nome || 'Produto';
     const custo = parseFloat((row.custo||'0').replace(',','.')) || 0;
-    const emb = parseFloat((row.embalagem||'1.5').replace(',','.')) || 1.5;
+    const emb = Number((row.embalagem||'0').replace(',','.'));
     const plat = (row.plataforma || 'ambas').toLowerCase();
-    const peso = parseFloat((row.peso||'0.3').replace(',','.')) || 0.3;
-    const alt = parseFloat((row.altura||'10').replace(',','.')) || 10;
-    const lar = parseFloat((row.largura||'10').replace(',','.')) || 10;
-    const comp = parseFloat((row.comprimento||'10').replace(',','.')) || 10;
+    const peso = parseFloat((row.peso||'0').replace(',','.')) || 0;
+    const alt = parseFloat((row.altura||'0').replace(',','.')) || 0;
+    const lar = parseFloat((row.largura||'0').replace(',','.')) || 0;
+    const comp = parseFloat((row.comprimento||'0').replace(',','.')) || 0;
     const pesoCubico=(alt*lar*comp)/(CONFIG.divisor_cubico||6000),pesoConsiderado=Math.max(peso,pesoCubico),extra=parseFloat((row.custos_adicionais||'0').replace(',','.'))||0;
 
-    const mlClassico=(plat==='ml'||plat==='ambas')?calcPrecoML(custo,emb,pesoConsiderado,CONFIG.ml_comissao_classico,extra):null,mlPremium=(plat==='ml'||plat==='ambas')?calcPrecoML(custo,emb,pesoConsiderado,CONFIG.ml_comissao_premium,extra):null,spRes=(plat==='shopee'||plat==='ambas')?calcPrecoShopee(custo,emb,extra):null;
+    const mlClassico=(plat==='ml'||plat==='ambas')?calcPrecoML(custo,emb,pesoConsiderado,CONFIG.ml_comissao_classico,extra,{weight:peso,height:alt,width:lar,length:comp}):null,mlPremium=(plat==='ml'||plat==='ambas')?calcPrecoML(custo,emb,pesoConsiderado,CONFIG.ml_comissao_premium,extra,{weight:peso,height:alt,width:lar,length:comp}):null,spRes=(plat==='shopee'||plat==='ambas')?calcPrecoShopee(custo,emb,extra):null;
 
     return{sku,nome,custo,embalagem:emb,extra,peso,alt,lar,comp,pesoCubico,pesoConsiderado,mlClassico,mlPremium,spRes};
   });
@@ -920,6 +862,8 @@ async function resetConfig() {
   await salvarConfig();toast('Configurações restauradas','success');
 }
 
+window.addEventListener('error',e=>{toast(e.message||'Revise os dados do cálculo','error')});
+window.addEventListener('unhandledrejection',e=>{toast(e.reason?.message||'Não foi possível concluir','error')});
 async function iniciar(){try{const r=await fetch('/api/pricing-config'),saved=r.ok?await r.json():null;if(saved)CONFIG={...CONFIG,...saved}}catch{}initConfigUI();atualizarResumoPeso();await carregarCatalogo()}iniciar();
 </script>
 </body>

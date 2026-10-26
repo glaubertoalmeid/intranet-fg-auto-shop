@@ -24,8 +24,8 @@ export async function POST(req:Request){
   const sku=clean(row.sku);
   if(sku&&known.has(sku.toLowerCase())){skipped++;continue}
   if(sku)known.add(sku.toLowerCase());
-  statements.push(db.prepare("INSERT INTO listings(sku,product_name,platform,status,sale_price,title,description,packaging,weight,width,length,height,image_keys,listing_url,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-   .bind(sku,clean(row.productName),"ambos","preparacao",num(row.salePrice),"","","",listingMeasure("weight",row.weight),listingMeasure("width",row.width),listingMeasure("length",row.length),listingMeasure("height",row.height),"","",user.name,user.name));
+  statements.push(db.prepare("INSERT INTO listings(sku,product_name,platform,status,sale_price,title,description,packaging,weight,width,length,height,image_keys,listing_url,created_by,updated_by,stock_quantity) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+   .bind(sku,clean(row.productName),"ambos","preparacao",num(row.salePrice),"","","",listingMeasure("weight",row.weight),listingMeasure("width",row.width),listingMeasure("length",row.length),listingMeasure("height",row.height),"","",user.name,user.name,0));
  }
  if(statements.length)await db.batch(statements);
  return NextResponse.json({ok:true,imported:statements.length,skipped},{status:201});

@@ -7,9 +7,11 @@ function decimal(value:unknown){
  return Number.isFinite(parsed)&&parsed>0?parsed:0;
 }
 
-export function listingMeasure(field:MeasureField,value:unknown){
- let result=decimal(value);
- if(field==="weight"&&result>=100)result/=1000;
- if(field!=="weight"&&result>200)result/=10;
- return Math.round(result*100)/100;
+// Canonical storage: kilograms and centimetres. Never infer units from magnitude.
+export function listingMeasure(field:MeasureField,value:unknown,unit?:string){
+ const canonical=field==="weight"?"kg":"cm";
+ const source=unit??canonical;
+ if(!(field==="weight"?["kg","g"]:["cm","mm","m"]).includes(source))throw new Error("Unidade de medida inválida.");
+ const factor=source==="g"?0.001:source==="mm"?0.1:source==="m"?100:1;
+ return Math.round(decimal(value)*factor*1000)/1000;
 }

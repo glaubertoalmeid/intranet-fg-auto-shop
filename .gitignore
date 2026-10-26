@@ -48,3 +48,5 @@ next-env.d.ts
 /FG_AUTO_SHOP_CONHECIMENTO_CLAUDE.md
 /campanha-pre-black/
 /OS-da-Empresa/
+# Local homologation data (never commit store data)
+.pilot/
