@@ -4,39 +4,32 @@ import {nuvemshopFetch} from "../../../../lib/nuvemshop";
 
 type AnyRecord=Record<string,unknown>;
 const text=(v:unknown)=>typeof v==="object"&&v?String((v as AnyRecord).pt??(v as AnyRecord).es??(v as AnyRecord).en??""):String(v??"");
+const PER_PAGE=50;
 
-/** Diagnóstico temporário: lista categorias da NuvemShop (pra achar a "Esquenta Pré-Black")
- *  e mostra como os produtos da campanha têm suas categorias montadas hoje, antes de
- *  qualquer alteração. */
+/** Diagnóstico temporário: lista nome + marca + SKUs de todo o catálogo, pra comparar
+ *  "marca contém X" vs "nome contém X" e achar itens de uma linha cujo campo brand não
+ *  foi preenchido no cadastro da NuvemShop. */
 export async function GET(){
  try{
   const user=await requirePermission("preco_ecommerce");
   if(user.role!=="master")return NextResponse.json({error:"Só o usuário Master."},{status:403});
 
-  const catResponse=await nuvemshopFetch("/categories?per_page=100");
-  const categories=(await catResponse.json().catch(()=>[])) as AnyRecord[];
-  const categorySummary=(Array.isArray(categories)?categories:[]).map(c=>({id:c.id,name:text(c.name)}));
-
-  const checkSkus=["0000000776","2011090","DHCI014","2026027"];
-  const productSummary=[];
-  for(let page=1;page<=10;page++){
-   const r=await nuvemshopFetch(`/products?page=${page}&per_page=50`);
-   const products=(await r.json().catch(()=>[])) as AnyRecord[];
-   if(!Array.isArray(products)||!products.length)break;
-   for(const p of products){
-    const variants=(Array.isArray(p.variants)?p.variants as AnyRecord[]:[]);
-    const sku=String(variants[0]?.sku||"");
-    if(checkSkus.includes(sku)){
-     productSummary.push({
-      id:p.id,name:text(p.name),sku,
-      price:variants[0]?.price,promotional_price:variants[0]?.promotional_price,
-      categories:(Array.isArray(p.categories)?p.categories as AnyRecord[]:[]).map(c=>({id:c.id,name:text(c.name)})),
-     });
-    }
+  const all:{id:unknown;name:string;brand:string;skus:string[]}[]=[];
+  let maxPage=1;
+  for(let page=1;page<=maxPage;page++){
+   const response=await nuvemshopFetch(`/products?page=${page}&per_page=${PER_PAGE}`);
+   if(!response.ok)throw new Error(`Falha na página ${page} (status ${response.status})`);
+   if(page===1){
+    const total=Number(response.headers.get("x-total-count"))||0;
+    maxPage=Math.max(1,Math.ceil(total/PER_PAGE));
    }
-   if(productSummary.length>=checkSkus.length)break;
+   const products=(await response.json().catch(()=>[])) as AnyRecord[];
+   for(const p of products){
+    const variants=Array.isArray(p.variants)?p.variants as AnyRecord[]:[];
+    all.push({id:p.id,name:text(p.name),brand:text(p.brand),skus:variants.map(v=>String(v.sku||""))});
+   }
   }
 
-  return NextResponse.json({catStatus:catResponse.status,categorySummary,productSummary});
+  return NextResponse.json({total:all.length,products:all});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"erro"},{status:500})}
 }
