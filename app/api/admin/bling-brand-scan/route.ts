@@ -18,6 +18,20 @@ export async function GET(request:Request){
   const brandQuery=(url.searchParams.get("brand")||"").trim().toLowerCase();
   if(!brandQuery)return NextResponse.json({error:"Informe a marca em ?brand="},{status:400});
 
+  if(url.searchParams.get("probe")==="1"){
+   const probes=["marca","idMarca","nomeMarca"];
+   const results:Record<string,unknown>={};
+   for(const key of probes){
+    try{
+     const params=new URLSearchParams({pagina:"1",limite:"5",[key]:url.searchParams.get("brand")||""});
+     const response=await blingFetch(`/produtos?${params}`);
+     const payload=await response.json().catch(()=>({})) as AnyRecord;
+     results[key]={status:response.status,count:Array.isArray(payload.data)?payload.data.length:0,sample:(Array.isArray(payload.data)?payload.data as AnyRecord[]:[]).slice(0,2).map(p=>({nome:p.nome,marca:p.marca}))};
+    }catch(e){results[key]={error:e instanceof Error?e.message:"erro"}}
+   }
+   return NextResponse.json({probe:results});
+  }
+
   const matches:{id:string;sku:string;name:string;brand:string;rawMarca:string;price:number;status:string}[]=[];
   let total=0;
   for(let page=1;page<=40;page++){
