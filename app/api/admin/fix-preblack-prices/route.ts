@@ -1,6 +1,6 @@
 import {NextResponse} from "next/server";
 import {requirePermission} from "../../../../lib/auth";
-import {nuvemshopApi} from "../../../../lib/nuvemshop";
+import {nuvemshopApi,nuvemshopFetch} from "../../../../lib/nuvemshop";
 import {logAudit} from "../../../../lib/audit";
 import items from "./preblack-items.json";
 
@@ -19,14 +19,21 @@ type VariantRef={productId:unknown;variantId:unknown};
  *  Processa em lotes (offset/limit) pra não estourar o teto de sub-requisições por
  *  invocação do Worker — a listagem gasta ~3 chamadas (477 produtos / 200 por página) mais
  *  1 PUT por item do lote. */
+const PER_PAGE=50;
 async function buildSkuIndex(){
  const index=new Map<string,VariantRef>();
- for(let page=1;page<=12;page++){
-  let result:unknown;
-  try{result=await nuvemshopApi(`/products?page=${page}&per_page=50`)}
-  catch(error){throw new Error(`Falha ao listar página ${page} do catálogo: ${error instanceof Error?error.message:"erro desconhecido"}`)}
-  const products=(Array.isArray(result)?result:[]) as AnyRecord[];
-  if(!products.length)break;
+ let maxPage=1;
+ for(let page=1;page<=maxPage;page++){
+  const response=await nuvemshopFetch(`/products?page=${page}&per_page=${PER_PAGE}`);
+  if(!response.ok){
+   const body=await response.text().catch(()=>"");
+   throw new Error(`Falha ao listar página ${page} do catálogo (status ${response.status}): ${body.slice(0,200)}`);
+  }
+  if(page===1){
+   const total=Number(response.headers.get("x-total-count"))||0;
+   maxPage=Math.max(1,Math.ceil(total/PER_PAGE));
+  }
+  const products=(await response.json().catch(()=>[])) as AnyRecord[];
   for(const p of products){
    const variants=Array.isArray(p.variants)?p.variants as AnyRecord[]:[];
    for(const v of variants){
