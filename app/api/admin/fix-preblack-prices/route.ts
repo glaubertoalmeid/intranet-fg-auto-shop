@@ -22,7 +22,9 @@ type VariantRef={productId:unknown;variantId:unknown};
 async function buildSkuIndex(){
  const index=new Map<string,VariantRef>();
  for(let page=1;page<=12;page++){
-  const result=await nuvemshopApi(`/products?page=${page}&per_page=200`);
+  let result:unknown;
+  try{result=await nuvemshopApi(`/products?page=${page}&per_page=50`)}
+  catch(error){throw new Error(`Falha ao listar página ${page} do catálogo: ${error instanceof Error?error.message:"erro desconhecido"}`)}
   const products=(Array.isArray(result)?result:[]) as AnyRecord[];
   if(!products.length)break;
   for(const p of products){
