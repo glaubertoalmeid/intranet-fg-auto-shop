@@ -6,7 +6,6 @@ import items from "./preblack-items.json";
 
 type Item={realSku:string;name:string;restorePrice:number|null};
 type AnyRecord=Record<string,unknown>;
-const record=(v:unknown):AnyRecord=>v&&typeof v==="object"&&!Array.isArray(v)?v as AnyRecord:{};
 
 /** Corrige em massa o preço promocional dos produtos da campanha Pré-Black direto pela API
  *  da NuvemShop (não pelo importador de CSV em massa — esse trata célula vazia em
@@ -15,9 +14,9 @@ const record=(v:unknown):AnyRecord=>v&&typeof v==="object"&&!Array.isArray(v)?v 
  *  (offset/limit) pra não estourar o teto de sub-requisições por invocação do Worker —
  *  cada item gasta até 2 chamadas externas (busca por SKU + PUT na variação). */
 async function fixOne(item:Item){
- const search=record(await nuvemshopApi(`/products?sku=${encodeURIComponent(item.realSku)}`));
- const products=Array.isArray(search)?search:(Array.isArray((search as AnyRecord).products)?(search as AnyRecord).products as unknown[]:[]);
- for(const p of (Array.isArray(search)?search:products) as AnyRecord[]){
+ const result=await nuvemshopApi(`/products?sku=${encodeURIComponent(item.realSku)}`);
+ const products=(Array.isArray(result)?result:[]) as AnyRecord[];
+ for(const p of products){
   const variants=Array.isArray(p.variants)?p.variants as AnyRecord[]:[];
   const variant=variants.find(v=>String(v.sku||"").trim()===item.realSku);
   if(!variant)continue;
