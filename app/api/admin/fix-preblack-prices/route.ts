@@ -6,24 +6,34 @@ import items from "./preblack-items.json";
 
 type Item={realSku:string;name:string;restorePrice:number|null};
 type AnyRecord=Record<string,unknown>;
+type VariantRef={productId:unknown;variantId:unknown};
 
 /** Corrige em massa o preço promocional dos produtos da campanha Pré-Black direto pela API
  *  da NuvemShop (não pelo importador de CSV em massa — esse trata célula vazia em
  *  "Preço promocional" como "não mexer", não como "remover", e por isso deixou 78 dos 79
- *  produtos presos no preço da campanha depois do fim dela em 31/10). Processa em lotes
- *  (offset/limit) pra não estourar o teto de sub-requisições por invocação do Worker —
- *  cada item gasta até 2 chamadas externas (busca por SKU + PUT na variação). */
-async function fixOne(item:Item){
- const result=await nuvemshopApi(`/products?sku=${encodeURIComponent(item.realSku)}`);
- const products=(Array.isArray(result)?result:[]) as AnyRecord[];
- for(const p of products){
-  const variants=Array.isArray(p.variants)?p.variants as AnyRecord[]:[];
-  const variant=variants.find(v=>String(v.sku||"").trim()===item.realSku);
-  if(!variant)continue;
-  await nuvemshopApi(`/products/${p.id}/variants/${variant.id}`,{method:"PUT",body:JSON.stringify({promotional_price:item.restorePrice===null?"":String(item.restorePrice)})});
-  return true;
+ *  produtos presos no preço da campanha depois do fim dela em 31/10).
+ *
+ *  GET /products não filtra por SKU (esse campo vive na variação, não no produto — o
+ *  parâmetro é simplesmente ignorado e devolve a página padrão). Por isso é preciso listar
+ *  o catálogo paginado (per_page=200) e montar um índice sku→variação antes de corrigir.
+ *  Processa em lotes (offset/limit) pra não estourar o teto de sub-requisições por
+ *  invocação do Worker — a listagem gasta ~3 chamadas (477 produtos / 200 por página) mais
+ *  1 PUT por item do lote. */
+async function buildSkuIndex(){
+ const index=new Map<string,VariantRef>();
+ for(let page=1;page<=12;page++){
+  const result=await nuvemshopApi(`/products?page=${page}&per_page=200`);
+  const products=(Array.isArray(result)?result:[]) as AnyRecord[];
+  if(!products.length)break;
+  for(const p of products){
+   const variants=Array.isArray(p.variants)?p.variants as AnyRecord[]:[];
+   for(const v of variants){
+    const sku=String(v.sku||"").trim();
+    if(sku)index.set(sku,{productId:p.id,variantId:v.id});
+   }
+  }
  }
- throw new Error(`SKU ${item.realSku} não encontrado na NuvemShop`);
+ return index;
 }
 
 export async function POST(request:Request){
@@ -36,14 +46,19 @@ export async function POST(request:Request){
   const all=items as Item[];
   const batch=all.slice(offset,offset+limit);
 
+  const index=await buildSkuIndex();
   const updated:string[]=[],failed:{sku:string;error:string}[]=[];
   for(const item of batch){
-   try{await fixOne(item);updated.push(item.realSku)}
-   catch(error){failed.push({sku:item.realSku,error:error instanceof Error?error.message:"erro desconhecido"})}
+   const ref=index.get(item.realSku);
+   if(!ref){failed.push({sku:item.realSku,error:"SKU não encontrado no catálogo da NuvemShop"});continue}
+   try{
+    await nuvemshopApi(`/products/${ref.productId}/variants/${ref.variantId}`,{method:"PUT",body:JSON.stringify({promotional_price:item.restorePrice===null?"":String(item.restorePrice)})});
+    updated.push(item.realSku);
+   }catch(error){failed.push({sku:item.realSku,error:error instanceof Error?error.message:"erro desconhecido"})}
   }
 
   const nextOffset=offset+limit,done=nextOffset>=all.length;
-  await logAudit({user:user.name,action:"nuvemshop.fix_preblack_prices",detail:`lote ${offset}-${offset+batch.length} de ${all.length} · ${updated.length} corrigido(s)${failed.length?` · falhou: ${failed.map(f=>`${f.sku} (${f.error})`).join(", ")}`:""}`});
-  return NextResponse.json({ok:true,offset,limit,total:all.length,processed:batch.length,updated:updated.length,failed,done,nextOffset:done?null:nextOffset});
+  await logAudit({user:user.name,action:"nuvemshop.fix_preblack_prices",detail:`lote ${offset}-${offset+batch.length} de ${all.length} · índice: ${index.size} skus · ${updated.length} corrigido(s)${failed.length?` · falhou: ${failed.map(f=>`${f.sku} (${f.error})`).join(", ")}`:""}`});
+  return NextResponse.json({ok:true,offset,limit,total:all.length,processed:batch.length,indexSize:index.size,updated:updated.length,failed,done,nextOffset:done?null:nextOffset});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível corrigir os preços na NuvemShop."},{status:500})}
 }
