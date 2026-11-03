@@ -18,7 +18,7 @@ export async function GET(request:Request){
   const brandQuery=(url.searchParams.get("brand")||"").trim().toLowerCase();
   if(!brandQuery)return NextResponse.json({error:"Informe a marca em ?brand="},{status:400});
 
-  const matches:{id:string;sku:string;name:string;brand:string;price:number;status:string}[]=[];
+  const matches:{id:string;sku:string;name:string;brand:string;rawMarca:string;price:number;status:string}[]=[];
   let total=0;
   for(let page=1;page<=40;page++){
    const params=new URLSearchParams({pagina:String(page),limite:"100"});
@@ -30,8 +30,9 @@ export async function GET(request:Request){
    total+=rows.length;
    for(const row of rows){
     const brand=label(row.marca);
-    if(brand.toLowerCase().includes(brandQuery)){
-     matches.push({id:text(row.id),sku:text(row.codigo),name:text(row.nome),brand,price:number(row.preco),status:text(row.situacao)});
+    const name=text(row.nome);
+    if(brand.toLowerCase().includes(brandQuery)||name.toLowerCase().includes(brandQuery)){
+     matches.push({id:text(row.id),sku:text(row.codigo),name,brand,rawMarca:JSON.stringify(row.marca),price:number(row.preco),status:text(row.situacao)});
     }
    }
    if(rows.length<100)break;
