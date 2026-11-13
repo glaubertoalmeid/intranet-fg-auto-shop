@@ -6,7 +6,7 @@ import items from "./preblack-items.json";
 
 type Item={realSku:string;name:string;restorePrice:number|null};
 type AnyRecord=Record<string,unknown>;
-type VariantRef={productId:unknown;variantId:unknown};
+type VariantRef={productId:unknown;variantId:unknown;promotionalPrice:string};
 
 /** Corrige em massa o preço promocional dos produtos da campanha Pré-Black direto pela API
  *  da NuvemShop (não pelo importador de CSV em massa — esse trata célula vazia em
@@ -38,11 +38,35 @@ async function buildSkuIndex(){
    const variants=Array.isArray(p.variants)?p.variants as AnyRecord[]:[];
    for(const v of variants){
     const sku=String(v.sku||"").trim();
-    if(sku)index.set(sku,{productId:p.id,variantId:v.id});
+    if(sku)index.set(sku,{productId:p.id,variantId:v.id,promotionalPrice:String(v.promotional_price??"")});
    }
   }
  }
  return index;
+}
+
+/** Checagem só-leitura: compara o preço promocional atual de cada um dos 79 itens com o
+ *  esperado (vazio, ou o valor de restorePrice pro único item que já tinha promoção
+ *  anterior) e aponta quais ainda estão presos no preço da campanha. */
+export async function GET(){
+ try{
+  const user=await requirePermission("preco_ecommerce");
+  if(user.role!=="master")return NextResponse.json({error:"Só o usuário Master."},{status:403});
+
+  const all=items as Item[];
+  const index=await buildSkuIndex();
+  const stillOnCampaign:{sku:string;name:string;currentPromo:string;expected:string}[]=[];
+  const notFound:string[]=[];
+  for(const item of all){
+   const ref=index.get(item.realSku);
+   if(!ref){notFound.push(item.realSku);continue}
+   const expected=item.restorePrice===null?"":String(item.restorePrice);
+   if(ref.promotionalPrice!==expected){
+    stillOnCampaign.push({sku:item.realSku,name:item.name,currentPromo:ref.promotionalPrice,expected});
+   }
+  }
+  return NextResponse.json({total:all.length,indexSize:index.size,stillOnCampaignCount:stillOnCampaign.length,stillOnCampaign,notFound});
+ }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível checar o status."},{status:500})}
 }
 
 export async function POST(request:Request){
