@@ -7,7 +7,12 @@ import { checkMlStatus } from "../app/api/marketplaces/mercado-livre/status-chec
 import { processPendingPublishJobs } from "../lib/shopee-publish";
 import { initPublishJobs } from "../lib/publish-jobs";
 import { syncAllProducts } from "../lib/products";
+import { restoreBlackPrices } from "../app/api/admin/restore-black-prices/route";
 import { logAudit } from "../lib/audit";
+import { SEARCH_INDEX_KEY } from "../lib/fg-search-index";
+import fgSearchCoreJs from "./fg-search/search-core.js?raw";
+import fgSearchWidgetJs from "./fg-search/widget.js?raw";
+import fgSearchWidgetCss from "./fg-search/widget.css?raw";
 
 interface Env {
   WATIDY_TEST_PHONE?: string;
@@ -65,6 +70,15 @@ const PUBLISH_JOBS_CRON = "12-59/15 * * * *";
 // nenhum aviso. Duas vezes por hora é o bastante pra decisão de compra, sem pesar na API do Bling.
 const PRODUCTS_SYNC_CRON = "17,47 * * * *";
 
+// Encerramento da campanha Black Friday 2026 (01/12 00h00 America/Fortaleza = 03h00 UTC).
+// Sem cron dedicado (o plano gratuito do Workers só permite 5 cron triggers, já todos
+// ocupados) — em vez disso, toda invocação de qualquer um dos 5 crons acima, depois do
+// corte, também checa se sobrou preço de Black Friday pra restaurar. restoreBlackPrices()
+// já é barato (um SELECT só) quando não há nada pendente, e essa abordagem tenta de novo
+// a cada ~15 min automaticamente se uma tentativa falhar — mais robusto que um disparo único.
+const BLACK_FRIDAY_RESTORE_WINDOW_START = Date.parse("2026-12-01T03:00:00Z");
+const BLACK_FRIDAY_RESTORE_WINDOW_END = Date.parse("2026-12-08T00:00:00Z");
+
 async function runScheduledSync(cron: string) {
   const today = new Date().toISOString().slice(0, 10);
   try {
@@ -103,6 +117,15 @@ async function runScheduledSync(cron: string) {
   } catch (error) {
     await logAudit({ user: "Automático (cron)", action: "cmv.sync_error", target: cron, detail: error instanceof Error ? error.message : "erro desconhecido" });
   }
+
+  const now = Date.now();
+  if (now >= BLACK_FRIDAY_RESTORE_WINDOW_START && now < BLACK_FRIDAY_RESTORE_WINDOW_END) {
+    try {
+      await restoreBlackPrices();
+    } catch (error) {
+      await logAudit({ user: "Automático (cron)", action: "nuvemshop.restore_black_prices_error", target: cron, detail: error instanceof Error ? error.message : "erro desconhecido" });
+    }
+  }
 }
 
 // Image security config. SVG sources with .svg extension auto-skip the
@@ -110,6 +133,37 @@ async function runScheduledSync(cron: string) {
 // To route SVGs through the optimizer (with security headers), set
 // dangerouslyAllowSVG: true in next.config.js and uncomment below:
 // const imageConfig: ImageConfig = { dangerouslyAllowSVG: true };
+
+const FG_SEARCH_ALLOWED_ORIGIN = "https://loja.fgauto.com.br";
+
+async function handleFgSearchAsset(url: URL, env: Env): Promise<Response> {
+  const name = url.pathname.slice("/fg-search/".length);
+  if (name === "search-core.js" || name === "widget.js") {
+    return new Response(name === "search-core.js" ? fgSearchCoreJs : fgSearchWidgetJs, {
+      headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=86400" },
+    });
+  }
+  if (name === "widget.css") {
+    return new Response(fgSearchWidgetCss, {
+      headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=86400" },
+    });
+  }
+  if (name === "catalog.json") {
+    const object = await env.BUCKET.get(SEARCH_INDEX_KEY);
+    if (!object) return new Response(JSON.stringify({ version: 1, demo: false, generatedAt: new Date(0).toISOString(), source: "none", products: [] }), {
+      status: 200,
+      headers: { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": FG_SEARCH_ALLOWED_ORIGIN },
+    });
+    const headers = new Headers();
+    object.writeHttpMetadata(headers);
+    headers.set("content-type", "application/json");
+    headers.set("etag", object.httpEtag);
+    headers.set("cache-control", "public, max-age=300");
+    headers.set("access-control-allow-origin", FG_SEARCH_ALLOWED_ORIGIN);
+    return new Response(object.body, { headers });
+  }
+  return new Response("Não encontrado", { status: 404 });
+}
 
 const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -126,6 +180,12 @@ const worker = {
         },
       }, allowedWidths);
     }
+
+    // Arquivos públicos da FG Busca Inteligente (loja.fgauto.com.br): servidos direto do
+    // Worker, fora do app Next.js, porque todas as rotas de API do Next aqui são protegidas
+    // por requirePermission() — estes são propositalmente públicos (só dado comercial já
+    // visível na loja) e nunca passam token nenhum pro navegador.
+    if (url.pathname.startsWith("/fg-search/")) return handleFgSearchAsset(url, env);
 
     return handler.fetch(request, env, ctx);
   },
