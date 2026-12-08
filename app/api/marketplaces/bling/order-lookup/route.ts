@@ -53,7 +53,8 @@ export async function GET(request:Request){
    numeroPedidoCompra:detail.numeroPedidoCompra??null,
    itensComissao:list(detail.itens).map(record).map(i=>({descricao:text(i.descricao),comissao:i.comissao??null})),
   };
+  const itensRaw=list(detail.itens).map(record);
 
-  return NextResponse.json({ok:true,saleId,numero,items,fees});
+  return NextResponse.json({ok:true,saleId,numero,items,fees,itensRaw,descontoPedido:detail.desconto??null,numeroReal:detail.numero??null});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível consultar o pedido."},{status:500})}
 }

@@ -19,25 +19,48 @@ class Budget{spent=0;constructor(private cap:number){}get ok(){return this.spent
 
 /** Núcleo reutilizável — chamado tanto pela rota POST (clique manual) quanto pelo cron
  *  agendado em worker/index.ts (sincronização automática, sem sessão de usuário). */
-export async function syncShopeeFees(from:string,to:string){
+export async function syncShopeeFees(from:string,to:string,force=false){
  const budget=new Budget(38);
  const supabase=getSupabase();
 
- const pendingRows=await fetchAllRows<{sale_id:string;channel_order_ref:string}>((from_,to_)=>
-  supabase.from("cmv_sales").select("sale_id,channel_order_ref").ilike("channel","%shopee%").eq("commission",0).eq("cancelled",false).gte("sale_date",from).lte("sale_date",to).range(from_,to_)
- );
- const bySaleId=new Map<string,string>();
- for(const row of pendingRows)if(row.channel_order_ref)bySaleId.set(row.sale_id,row.channel_order_ref);
+ // force=true reprocessa pedidos já sincronizados — usado uma vez pra corrigir o histórico
+ // depois do ajuste do frete líquido/resíduo (ver comentários abaixo); o sync normal (cron e
+ // clique manual) continua só com commission=0 pra não gastar orçamento de API à toa.
+ const pendingRows=await fetchAllRows<{sale_id:string;channel_order_ref:string;revenue:number}>((from_,to_)=>{
+  let query=supabase.from("cmv_sales").select("sale_id,channel_order_ref,revenue").ilike("channel","%shopee%").eq("cancelled",false).gte("sale_date",from).lte("sale_date",to).range(from_,to_);
+  if(!force)query=query.eq("commission",0);
+  return query;
+ });
+ const bySaleId=new Map<string,{orderSn:string;revenue:number}>();
+ for(const row of pendingRows){
+  if(!row.channel_order_ref)continue;
+  const entry=bySaleId.get(row.sale_id)||{orderSn:row.channel_order_ref,revenue:0};
+  entry.revenue+=num(row.revenue);
+  bySaleId.set(row.sale_id,entry);
+ }
  const pending=[...bySaleId.entries()];
 
  let updated=0,cancelled=0;const failed:{orderSn:string;error:string}[]=[];
- for(const [saleId,orderSn] of pending){
+ for(const [saleId,{orderSn,revenue}] of pending){
   if(!budget.ok)break;
   budget.use();
   try{
    const escrow=await shopeeRequest("/api/v2/payment/get_escrow_detail",{query:{order_sn:orderSn}});
    const income=record(record(escrow.response).order_income);
-   const commission=num(income.commission_fee),freightCost=num(income.actual_shipping_fee),otherFees=num(income.service_fee)+num(income.seller_transaction_fee);
+   // actual_shipping_fee é o custo BRUTO cobrado pelo parceiro logístico — mas a Shopee
+   // reembolsa boa parte (ou tudo) dele via shopee_shipping_rebate; sem descontar isso o
+   // frete era contado em dobro contra o vendedor (confirmado com pedido real: frete
+   // bruto 11,98, rebate 11,98, impacto líquido real = 0,00).
+   const commission=num(income.commission_fee);
+   const freightCost=Math.max(0,num(income.actual_shipping_fee)-num(income.shopee_shipping_rebate)-num(income.shipping_fee_discount_from_3pl));
+   // otherFees como resíduo (revenue − escrow_amount − comissão − frete líquido) em vez de
+   // somar campo por campo: a Shopee tem dezenas de taxas possíveis (devolução, imposto
+   // cross-border, parcelamento, rateio de cupom em devolução parcial etc.) e esquecer uma
+   // já causou repasse errado (pedido real: faltava "shipping_seller_protection_fee_amount"
+   // de R$0,49). escrow_amount é o valor líquido que a Shopee realmente deposita — usá-lo
+   // como âncora garante que o resíduo sempre bate, não importa qual taxa a Shopee aplicou.
+   const escrowAmount=num(income.escrow_amount);
+   const otherFees=revenue>0&&escrowAmount>0?Math.max(0,revenue-escrowAmount-commission-freightCost):num(income.service_fee)+num(income.seller_transaction_fee);
    // O Bling não reflete cancelamento/devolução feito do lado da Shopee (confirmado com
    // pedido real: Bling mostrava "Atendido" pra um pedido que a Shopee já tinha marcado
    // CANCELLED) — a própria Shopee é a fonte confiável de status pra esses pedidos.
@@ -59,10 +82,10 @@ export async function syncShopeeFees(from:string,to:string){
 export async function POST(request:Request){
  try{
   const user=await requirePermission("relatorios_cmv");
-  const body=await request.json().catch(()=>({})) as {from?:string;to?:string};
+  const body=await request.json().catch(()=>({})) as {from?:string;to?:string;force?:boolean};
   const now=new Date(),to=isDate(body.to||"")?body.to!:now.toISOString().slice(0,10),fallback=new Date(now.getTime()-31*86400000).toISOString().slice(0,10),from=isDate(body.from||"")?body.from!:fallback;
 
-  const result=await syncShopeeFees(from,to);
+  const result=await syncShopeeFees(from,to,Boolean(body.force));
   await logAudit({user:user.name,action:"cmv.shopee_fees_sync",target:`${from}..${to}`,detail:`${result.updated} pedido(s) atualizados${result.cancelled?` · ${result.cancelled} cancelado(s) na Shopee (excluído do relatório)`:""}${result.remaining>0?` · ${result.remaining} restando`:""}${result.failed.length?` · falhou: ${result.failed.map(f=>`${f.orderSn} (${f.error})`).join(", ")}`:""}`});
   return NextResponse.json({ok:true,...result});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível sincronizar as taxas da Shopee."},{status:500})}

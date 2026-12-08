@@ -44,7 +44,7 @@ async function buildSkuIndex(){
    const variants=Array.isArray(p.variants)?p.variants as AnyRecord[]:[];
    for(const v of variants){
     const sku=String(v.sku||"").trim();
-    if(sku)index.set(sku,{productId:p.id,variantId:v.id,currentPrice:Number(v.price)||0,currentPromo:String(v.promotional_price??"")});
+    if(sku)index.set(sku.replace(/^0+(?=\d)/,""),{productId:p.id,variantId:v.id,currentPrice:Number(v.price)||0,currentPromo:String(v.promotional_price??"")});
    }
   }
  }
@@ -66,7 +66,7 @@ export async function POST(request:Request){
   const db=getRuntimeDb();
   const updated:string[]=[],failed:{sku:string;error:string}[]=[];
   for(const item of batch){
-   const ref=index.get(item.sku);
+   const ref=index.get(item.sku.replace(/^0+(?=\d)/,""));
    if(!ref){failed.push({sku:item.sku,error:"SKU não encontrado no catálogo da NuvemShop"});continue}
    try{
     await nuvemshopApi(`/products/${ref.productId}/variants/${ref.variantId}`,{method:"PUT",body:JSON.stringify({promotional_price:String(item.blackPrice)})});

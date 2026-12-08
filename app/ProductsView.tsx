@@ -15,6 +15,7 @@ export default function ProductsView({openProductId}:{openProductId?:number|null
  const [data,setData]=useState<ListResponse|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState("");
  const [q,setQ]=useState(""),[brand,setBrand]=useState(""),[category,setCategory]=useState(""),[alert,setAlertFilter]=useState("");
  const [detailId,setDetailId]=useState<number|null>(null),[detail,setDetail]=useState<Detail|null>(null);
+ const [costBusy,setCostBusy]=useState(false),[costNotice,setCostNotice]=useState("");
 
  async function load(){
   setLoading(true);
@@ -34,7 +35,23 @@ export default function ProductsView({openProductId}:{openProductId?:number|null
   finally{setBusy(false)}
  }
 
- async function openDetail(id:number){setDetailId(id);setDetail(null);const r=await fetch(`/api/products/${id}`);if(r.ok)setDetail(await r.json())}
+ async function openDetail(id:number){setDetailId(id);setDetail(null);setCostNotice("");const r=await fetch(`/api/products/${id}`);if(r.ok)setDetail(await r.json())}
+ // Grava o custo direto no Bling (fonte de verdade) — a própria ficha local só reflete isso
+ // na próxima sincronização ("Sincronizar com o Bling"), por isso o aviso depois de salvar.
+ async function saveCost(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();if(!detail)return;
+  const blingProductId=String(detail.product.bling_product_id||"");
+  const cost=Number(new FormData(e.currentTarget).get("cost"));
+  if(!blingProductId||!(cost>0))return;
+  setCostBusy(true);setCostNotice("");
+  try{
+   const r=await fetch("/api/admin/update-bling-product-cost",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({items:[{blingProductId,cost}]})});
+   const d=await r.json();
+   if(!r.ok||d.failed?.length)throw new Error(d.error||d.failed?.[0]?.error||"Não foi possível salvar o custo.");
+   setCostNotice("Custo gravado no Bling. Clique em \"↻ Sincronizar com o Bling\" (e, no relatório de CMV, em \"Recalcular custos\") pra atualizar aqui e nas vendas já registradas.");
+  }catch(err){setCostNotice(err instanceof Error?err.message:"Não foi possível salvar o custo.")}
+  finally{setCostBusy(false)}
+ }
  async function saveDetail(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(!detailId)return;
   const f=new FormData(e.currentTarget);
@@ -86,12 +103,13 @@ export default function ProductsView({openProductId}:{openProductId?:number|null
     </div>
     <div className="product-detail-grid">
      <div><span>Estoque atual</span><strong>{String(detail.product.stock_physical)}</strong></div>
-     <div><span>Custo</span><strong>{money(Number(detail.product.cost))}</strong></div>
+     <div><span>Custo</span><form onSubmit={saveCost} className="cost-edit-form"><input name="cost" type="number" step="0.01" min="0" defaultValue={Number(detail.product.cost)||""} placeholder="0,00"/><button className="secondary" disabled={costBusy}>{costBusy?"Salvando…":"Salvar"}</button></form></div>
      <div><span>Preço de venda</span><strong>{money(Number(detail.product.sale_price))}</strong></div>
      <div><span>Vendas 30 dias</span><strong>{detail.sales.qty30} un.</strong></div>
      <div><span>Vendas 90 dias</span><strong>{detail.sales.qty90} un.</strong></div>
      <div><span>Cobertura</span><strong>{detail.daysOfCoverage!=null?`${detail.daysOfCoverage.toFixed(0)} dias`:"—"}</strong></div>
     </div>
+    {costNotice&&<div className="connection-success cmv-error" style={{marginBottom:14}}><strong>{costNotice}</strong></div>}
     {detail.alerts.length>0&&<div className="detail-alerts">{detail.alerts.map(a=><i className={alertClass[a]} key={a}>{alertLabels[a]}</i>)}</div>}
     {detail.listings.length>0&&<div className="detail-listings"><strong>Anúncios</strong>{detail.listings.map(l=><span key={l.id}>{l.platform==="ml"||l.platform==="ambos"?`Mercado Livre: ${l.ml_publish_status||"—"}`:""} {l.shopee_item_id?`· Shopee: ${l.shopee_publish_status||"—"}`:""}</span>)}</div>}
     <form onSubmit={saveDetail} className="product-edit-form">

@@ -1,0 +1,614 @@
+[
+ {
+  "sku": "612",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "1040014",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2917",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "2005059",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "2005001",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "2051030",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "2005065",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "2050022",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "DBT011",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "PL00335",
+  "categoria": "Ar-Condicionado e Aromatização"
+ },
+ {
+  "sku": "PL00060",
+  "categoria": "Ar-Condicionado e Aromatização"
+ },
+ {
+  "sku": "DBQI000",
+  "categoria": "Shampoos e Lavagem"
+ },
+ {
+  "sku": "2050132",
+  "categoria": "Ar-Condicionado e Aromatização"
+ },
+ {
+  "sku": "2051019",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2050055",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "2019013",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "2050138",
+  "categoria": "Ar-Condicionado e Aromatização"
+ },
+ {
+  "sku": "DBQIA160",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "DHCI004",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "0000000425",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "2050141",
+  "categoria": "Ar-Condicionado e Aromatização"
+ },
+ {
+  "sku": "2011044",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "PL00344-1",
+  "categoria": "Ar-Condicionado e Aromatização"
+ },
+ {
+  "sku": "DBQI001",
+  "categoria": "Shampoos e Lavagem"
+ },
+ {
+  "sku": "DBQI012",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "DHCI018",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "DBQI002",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "752013972",
+  "categoria": "Equipamentos e Ferramentas"
+ },
+ {
+  "sku": "2010008",
+  "categoria": "Ar-Condicionado e Aromatização"
+ },
+ {
+  "sku": "2005064",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "2009015",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2011068",
+  "categoria": "Polimento e Descontaminação"
+ },
+ {
+  "sku": "DHCI008",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "752013970",
+  "categoria": "Equipamentos e Ferramentas"
+ },
+ {
+  "sku": "701992900",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "2050133",
+  "categoria": "Ar-Condicionado e Aromatização"
+ },
+ {
+  "sku": "701992400",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "DHCI011",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "2005261",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "2050876",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "PL00372",
+  "categoria": "Ar-Condicionado e Aromatização"
+ },
+ {
+  "sku": "701992405",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "DBQI150",
+  "categoria": "Shampoos e Lavagem"
+ },
+ {
+  "sku": "2011050",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "2008057",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2050455",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2051022",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "DBT001",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "DBT040",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "2018007",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "PL00344-5",
+  "categoria": "Ar-Condicionado e Aromatização"
+ },
+ {
+  "sku": "2050875",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "764990001",
+  "categoria": "Equipamentos e Ferramentas"
+ },
+ {
+  "sku": "2009012",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "2010026",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "2010022",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "2011100",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "DHCI051",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "2009010",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "2010016",
+  "categoria": "Shampoos e Lavagem"
+ },
+ {
+  "sku": "2009050",
+  "categoria": "Polimento e Descontaminação"
+ },
+ {
+  "sku": "2011090",
+  "categoria": "Polimento e Descontaminação"
+ },
+ {
+  "sku": "2051018",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2050624",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "PL00384",
+  "categoria": "Ar-Condicionado e Aromatização"
+ },
+ {
+  "sku": "DBQI004",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "2011093",
+  "categoria": "Polimento e Descontaminação"
+ },
+ {
+  "sku": "DBQI005",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "DBQI011",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "DPS018",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "DPS001",
+  "categoria": "Polimento e Descontaminação"
+ },
+ {
+  "sku": "DPS002",
+  "categoria": "Polimento e Descontaminação"
+ },
+ {
+  "sku": "0000000261",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "0000000278",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "0000000776",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2011040",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "2018021",
+  "categoria": "Shampoos e Lavagem"
+ },
+ {
+  "sku": "PL00502",
+  "categoria": "Ar-Condicionado e Aromatização"
+ },
+ {
+  "sku": "DBQI151",
+  "categoria": "Shampoos e Lavagem"
+ },
+ {
+  "sku": "DBQI014",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "DBQI007",
+  "categoria": "Polimento e Descontaminação"
+ },
+ {
+  "sku": "DBQI009",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "DPS015",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "DHCI019",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "DHCI014",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "2050433",
+  "categoria": "Polimento e Descontaminação"
+ },
+ {
+  "sku": "2005068",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "0000000290",
+  "categoria": "Shampoos e Lavagem"
+ },
+ {
+  "sku": "2050446",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "241",
+  "categoria": "Ar-Condicionado e Aromatização"
+ },
+ {
+  "sku": "1702994300",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "DBQI008",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "DPS019",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "DBQI006",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "2050452",
+  "categoria": "Polimento e Descontaminação"
+ },
+ {
+  "sku": "2026029",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2050437",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "2050468",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2051021",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2050447",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "PW-C04",
+  "categoria": "Equipamentos e Ferramentas"
+ },
+ {
+  "sku": "PL00501",
+  "categoria": "Ar-Condicionado e Aromatização"
+ },
+ {
+  "sku": "DBQI013",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2050476",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "2050431",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2011104",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2011057",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "2050448",
+  "categoria": "Polimento e Descontaminação"
+ },
+ {
+  "sku": "2050616",
+  "categoria": "Equipamentos e Ferramentas"
+ },
+ {
+  "sku": "2050180",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "2011009",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "1040016",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "701992800",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "2050479",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "1040005",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2002040001",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "DPS016",
+  "categoria": "Polimento e Descontaminação"
+ },
+ {
+  "sku": "2011047",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "2026027",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2011003",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2009060",
+  "categoria": "Polimento e Descontaminação"
+ },
+ {
+  "sku": "2050441",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "2050481",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "DBQI500",
+  "categoria": "Shampoos e Lavagem"
+ },
+ {
+  "sku": "2011065",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "DHCI059",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "2018002",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "DHCI017",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "DBQI156",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "DBQI155",
+  "categoria": "Pré-lavagem e Limpeza Pesada"
+ },
+ {
+  "sku": "DBQI154",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "DBQI158",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "2023003",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2050532",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "2009057",
+  "categoria": "Polimento e Descontaminação"
+ },
+ {
+  "sku": "752013639",
+  "categoria": "Polimento e Descontaminação"
+ },
+ {
+  "sku": "752013642",
+  "categoria": "Polimento e Descontaminação"
+ },
+ {
+  "sku": "2009055",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2026001",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "DBQI152",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "DBQI160",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2018022",
+  "categoria": "Shampoos e Lavagem"
+ },
+ {
+  "sku": "2008012",
+  "categoria": "Ar-Condicionado e Aromatização"
+ },
+ {
+  "sku": "701031103",
+  "categoria": "Equipamentos e Ferramentas"
+ },
+ {
+  "sku": "2011005",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "2005116",
+  "categoria": "Acessórios e Aplicadores"
+ },
+ {
+  "sku": "2009009",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "701301121",
+  "categoria": "Equipamentos e Ferramentas"
+ },
+ {
+  "sku": "2050488",
+  "categoria": "Shampoos e Lavagem"
+ },
+ {
+  "sku": "2018006",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "DHCI013",
+  "categoria": "Limpeza Interna e Higienização"
+ },
+ {
+  "sku": "DHCI016",
+  "categoria": "Proteção e Acabamento"
+ },
+ {
+  "sku": "DHCI054",
+  "categoria": "Limpeza Interna e Higienização"
+ }
+]

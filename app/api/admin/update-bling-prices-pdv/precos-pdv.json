@@ -1,0 +1,2422 @@
+[
+ {
+  "codigo": "KIT0412",
+  "descricao": "KIT LIMPA VIDROS SHARK GLASS 500ML DUB BOYZ + PANO MÁGICO AKORA",
+  "preco": 35.9
+ },
+ {
+  "codigo": "2051120",
+  "descricao": "TOALHA DIAMOND 40X60CM 260GSM VONIXX",
+  "preco": 17.9
+ },
+ {
+  "codigo": "2051060",
+  "descricao": "TACO CLAY PAD 9X6X2,5CM VINTEX",
+  "preco": 21.9
+ },
+ {
+  "codigo": "2051058",
+  "descricao": "ESCOVA LIMPEZA LONGA CAIXA DE RODAS VINTEX",
+  "preco": 42.9
+ },
+ {
+  "codigo": "1040063",
+  "descricao": "CARNAUBA PLUS 240ML",
+  "preco": 22.9
+ },
+ {
+  "codigo": "1040009",
+  "descricao": "CERA LIMPADORA BLEND CLEANER BLACK 240ML VONIXX",
+  "preco": 37.9
+ },
+ {
+  "codigo": "2051121",
+  "descricao": "APLICADOR PRODUTOS PNEU VINTEX",
+  "preco": 13.9
+ },
+ {
+  "codigo": "KIT130847",
+  "descricao": "KIT LIMPEZA E RENOVAÇÃO DE MOTOR MOKER + MOTUX + PINCEL",
+  "preco": 89.9
+ },
+ {
+  "codigo": "0000000841",
+  "descricao": "AROMA SANTORINE NITRO",
+  "preco": 12.9
+ },
+ {
+  "codigo": "0000000776",
+  "descricao": "CRISTALIZADOR DE VIDROS - HYDRO GLASS 500 ML NITRO",
+  "preco": 41.9
+ },
+ {
+  "codigo": "0000000599",
+  "descricao": "PNEU PRETINHO 500ML NITROX",
+  "preco": 12.9
+ },
+ {
+  "codigo": "0000000597",
+  "descricao": "PNEU PRETINHO 5L NITROX",
+  "preco": 48.9
+ },
+ {
+  "codigo": "0000000425",
+  "descricao": "ESCOVA PARA LIMPEZA DE PNEUS NITRO",
+  "preco": 20.9
+ },
+ {
+  "codigo": "0000000290",
+  "descricao": "LAVA AUTOS DESINCRUSTANTE - LAMAX 500ML NITRO",
+  "preco": 15.9
+ },
+ {
+  "codigo": "0000000284",
+  "descricao": "REMOVEDOR DE CIMENTO - CIMENT CLEAN 5L NITRO",
+  "preco": 72.9
+ },
+ {
+  "codigo": "0000000281",
+  "descricao": "CERA LIQUIDA SPRAY - HYDRO BLEND 500 ML NITRO",
+  "preco": 39.9
+ },
+ {
+  "codigo": "0000000278",
+  "descricao": "LIMPADOR PARA PNEUS E BORRACHAS - REVOKE 500 ML NITRO",
+  "preco": 23.9
+ },
+ {
+  "codigo": "0000000273",
+  "descricao": "LIMPADOR BACTERICIDA - OX PRO 500 ML NITRO",
+  "preco": 21.9
+ },
+ {
+  "codigo": "0000000261",
+  "descricao": "REVITALIZADOR DE PNEUS - RUBBER 500ML NITRO",
+  "preco": 37.9
+ },
+ {
+  "codigo": "2051030",
+  "descricao": "TOALHA MICROFIBRA 40X60 350 GSM ZACS",
+  "preco": 12.9
+ },
+ {
+  "codigo": "2005068",
+  "descricao": "JG 04 PINCEL DE ESPUMA DETALHAMENTO VONIXX",
+  "preco": 13.9
+ },
+ {
+  "codigo": "2005066",
+  "descricao": "JG 03 PINCEIS DETALHAMENTO ULTRA MACIO VONIXX",
+  "preco": 57.9
+ },
+ {
+  "codigo": "2050527",
+  "descricao": "ESCOVA APLICADORA DE CERDAS MACIAS 6X7CM VONIXX",
+  "preco": 38.9
+ },
+ {
+  "codigo": "KIT486839",
+  "descricao": "KIT RESTAURACAO VIDRO RISCADO VONIXX - RESTAURA, LIMPA E PROTEGE",
+  "preco": 349.9
+ },
+ {
+  "codigo": "KIT525758",
+  "descricao": "KIT REMOVEDOR DE CHUVA ACIDA FOCUS VONIXX + 2 TACOS PARA VIDROS",
+  "preco": 69.9
+ },
+ {
+  "codigo": "KIT161229",
+  "descricao": "KIT CUIDADO AUTOMOTIVO COMPLETO, PINTURA, VIDROS E PARTE INTERNA",
+  "preco": 164.9
+ },
+ {
+  "codigo": "2050433",
+  "descricao": "REZET 500ML ZACS",
+  "preco": 23.9
+ },
+ {
+  "codigo": "KIT690806",
+  "descricao": "KIT LIMPEZA E CUIDADOS PARA MOTO VONIXX E RAZUX - 5 PRODUTOS",
+  "preco": 134.9
+ },
+ {
+  "codigo": "DHCI054",
+  "descricao": "LIMPADOR PARA PNEUS E BORRACHAS - D-RET 5L",
+  "preco": 90.9
+ },
+ {
+  "codigo": "DHCI014",
+  "descricao": "LIMPADOR PARA PNEUS E BORRACHAS - D-RET 1,5L",
+  "preco": 44.9
+ },
+ {
+  "codigo": "DHCI059",
+  "descricao": "LIMPEZA PESADA ACIDA 5L - D-ACID",
+  "preco": 102.9
+ },
+ {
+  "codigo": "DHCI019",
+  "descricao": "LIMPEZA PESADA ACIDO 1,5L - D-ACID",
+  "preco": 48.9
+ },
+ {
+  "codigo": "DPS016",
+  "descricao": "POLIDOR DE METAL 150G - METALD",
+  "preco": 46.9
+ },
+ {
+  "codigo": "DPS015",
+  "descricao": "QUICK DETAILER 500ML - QUICKD (GATILHO SPRAY)",
+  "preco": 60.9
+ },
+ {
+  "codigo": "DPS002",
+  "descricao": "D POLISH - COMPOSTO POLIDOR (450GR)",
+  "preco": 86.9
+ },
+ {
+  "codigo": "DPS001",
+  "descricao": "D COMPOUND - COMPOSTO POLIDOR AGRESSIVO (450GR)",
+  "preco": 86.9
+ },
+ {
+  "codigo": "DPS018",
+  "descricao": "CERA HIBRIDA 70G - DWAX",
+  "preco": 68.9
+ },
+ {
+  "codigo": "DBQI009",
+  "descricao": "REVITALIZADOR PARA PNEUS COM BRILHO INTENSO 500ML - GOOD SHINE",
+  "preco": 65.9
+ },
+ {
+  "codigo": "DBQI011",
+  "descricao": "CONDICIONADOR DE COURO 500ML - SMOOTH LEATHER",
+  "preco": 43.9
+ },
+ {
+  "codigo": "DBQI158",
+  "descricao": "CONDICIONADOR DE PLASTICOS 1,5L - TURTLE SHELL",
+  "preco": 92.9
+ },
+ {
+  "codigo": "DBQI154",
+  "descricao": "LIMPA VIDRO 1,5L - SHARK GLASS",
+  "preco": 43.9
+ },
+ {
+  "codigo": "DBQI155",
+  "descricao": "REMOVEDOR DE CHUVA ACIDA 1,5L - LADY BUG",
+  "preco": 77.9
+ },
+ {
+  "codigo": "DBQI005",
+  "descricao": "REMOVEDOR DE CHUVA ACIDA 500ML - LADY BUG",
+  "preco": 33.9
+ },
+ {
+  "codigo": "DBQI156",
+  "descricao": "REMOVEDOR DE PICHE E COLA 1,5L - GOODZILLA",
+  "preco": 130.9
+ },
+ {
+  "codigo": "DBQI006",
+  "descricao": "REMOVEDOR DE PICHE E COLA 500ML - GOODZILLA (GATILHO SPRAY)",
+  "preco": 57.9
+ },
+ {
+  "codigo": "DBQI007",
+  "descricao": "DESCONTAMINANTE FERROSO 500ML - IRON SKUNK (GATILHO SPRAY)",
+  "preco": 39.9
+ },
+ {
+  "codigo": "KIT0509",
+  "descricao": "KIT LIMPEZA E HIDRATACAO DE COURO 240ML RAZUX - KOUREX E KOURUM",
+  "preco": 41.9
+ },
+ {
+  "codigo": "2050617",
+  "descricao": "MANGUEIRA DE ACO 12M 3260 PSI VONIXX",
+  "preco": 266.9
+ },
+ {
+  "codigo": "2050618",
+  "descricao": "MANGUEIRA COM ENGATE RAPIDO 7M",
+  "preco": 177.9
+ },
+ {
+  "codigo": "2008032",
+  "descricao": "SANITIZANTE FRESH 1,5L - VINTEX",
+  "preco": 24.9
+ },
+ {
+  "codigo": "SC0020",
+  "descricao": "FILME STRETCH 10X100 C/MANOPLA",
+  "preco": 16.9
+ },
+ {
+  "codigo": "2008041",
+  "descricao": "RENOVA PLASTICOS 1,5L",
+  "preco": 57.9
+ },
+ {
+  "codigo": "2008060",
+  "descricao": "REVITALIZADOR DE PLASTICOS EXTERNOS REJUVEX BLACK 400G",
+  "preco": 33.9
+ },
+ {
+  "codigo": "2011104",
+  "descricao": "REFLECT 500ML - ZACS",
+  "preco": 39.9
+ },
+ {
+  "codigo": "2011093",
+  "descricao": "BARRA DESCONTAMINANTE 100G VINTEX",
+  "preco": 29.9
+ },
+ {
+  "codigo": "2050431",
+  "descricao": "SUPER CERA 500ML",
+  "preco": 29.9
+ },
+ {
+  "codigo": "2051043",
+  "descricao": "ADAPTADOR GIT M14 MANGUEIRA E LAVADORA",
+  "preco": 35.9
+ },
+ {
+  "codigo": "2051041",
+  "descricao": "ADAPTADOR G+ M14 MANGUEIRA E LAVADORA",
+  "preco": 35.9
+ },
+ {
+  "codigo": "KIT692805",
+  "descricao": "KIT COMPLETO PARA LIMPEZA E CUIDADOS DE MOTOS VONIXX",
+  "preco": 334.9
+ },
+ {
+  "codigo": "KIT692044",
+  "descricao": "KIT LIMPEZA, PROTEÇÃO E ACABAMENTO AUTOMOTIVO VONIXX",
+  "preco": 256.9
+ },
+ {
+  "codigo": "KIT447122",
+  "descricao": "KIT LIMPEZA PROTEÇÃO E ACABAMENTO AUTOMOTIVO VONIXX",
+  "preco": 201.9
+ },
+ {
+  "codigo": "KIT886779",
+  "descricao": "KIT ZACS LAVAGEM AUTOMOTIVA - LIMPEZA INTERNA E EXTERNA",
+  "preco": 183.9
+ },
+ {
+  "codigo": "2011065",
+  "descricao": "LAMINA DE SECAGEM EM SILICONE",
+  "preco": 53.9
+ },
+ {
+  "codigo": "KIT442242",
+  "descricao": "KIT LIMPEZA INTERNA SINTRA + TRYON + SANITIZANTE CARRO NOVO + ACESSÓRIOS",
+  "preco": 99.9
+ },
+ {
+  "codigo": "2050842",
+  "descricao": "ROLO MICROFIBRAS 29X29CM 190GSM 25UND VINTEX",
+  "preco": 66.9
+ },
+ {
+  "codigo": "2009059",
+  "descricao": "REVITALIZADOR DE PLASTICO 500ML ZUCS - ZACS",
+  "preco": 38.9
+ },
+ {
+  "codigo": "2050476",
+  "descricao": "LIMPRA VIDROS - RAIZY 500ML ZACS",
+  "preco": 21.9
+ },
+ {
+  "codigo": "DBQI501",
+  "descricao": "LAVA AUTO PRE LAVAGEM 5L - HYPO FLOAT",
+  "preco": 107.9
+ },
+ {
+  "codigo": "DBQI151",
+  "descricao": "LAVA AUTO PRE LAVAGEM 1,5L - HYPO FLOAT",
+  "preco": 40.9
+ },
+ {
+  "codigo": "DBQI001",
+  "descricao": "LAVA AUTO PRE LAVAGEM 500ML - HYPO FLOAT",
+  "preco": 18.9
+ },
+ {
+  "codigo": "DBQI500",
+  "descricao": "LAVA AUTO NEUTRO 5L - SNOW MANY",
+  "preco": 120.9
+ },
+ {
+  "codigo": "DBQI150",
+  "descricao": "LAVA AUTO NEUTRO 1,5L - SNOW MANY",
+  "preco": 49.9
+ },
+ {
+  "codigo": "DBQI000",
+  "descricao": "LAVA AUTO NEUTRO 500ML - SNOW MANY",
+  "preco": 24.9
+ },
+ {
+  "codigo": "DBQI152",
+  "descricao": "LIMPADOR MULTIUSO CONCENTRADO 1,5L - POWER PIG",
+  "preco": 39.9
+ },
+ {
+  "codigo": "DBQI002",
+  "descricao": "LIMPADOR MULTIUSO PRONTO USO 500ML - SOFT PIG (GATILHO FOAM)",
+  "preco": 24.9
+ },
+ {
+  "codigo": "DBQI014",
+  "descricao": "MULTILIMPADOR ACIDO PRONTO USO 500ML - SOFT OXXY (GATILHO FOAM)",
+  "preco": 25.9
+ },
+ {
+  "codigo": "DBQI008",
+  "descricao": "CONDICIONADOR DE PLASTICOS 500ML - TURTLE SHELL",
+  "preco": 40.9
+ },
+ {
+  "codigo": "DBQI503",
+  "descricao": "LIMPADOR MULTI-USO SUPER CONCENTRADO 5L - HYDRO OXXY",
+  "preco": 84.9
+ },
+ {
+  "codigo": "DHCI051",
+  "descricao": "LIMPEZA PESADA ALCALINO 5L - D-OFF",
+  "preco": 66.9
+ },
+ {
+  "codigo": "DHCI011",
+  "descricao": "LIMPEZA PESADA ALCALINO 1,5L - D-OFF",
+  "preco": 34.9
+ },
+ {
+  "codigo": "DBQI013",
+  "descricao": "CERA HIBRIDA LIQUIDA 500ML-DWAX (GATILHO SPRAY)",
+  "preco": 44.9
+ },
+ {
+  "codigo": "DBQI160",
+  "descricao": "VERNIZ PARA MOTOR 1,5L - BLACK BOOST",
+  "preco": 91.9
+ },
+ {
+  "codigo": "DBQIA160",
+  "descricao": "VERNIZ PARA MOTOR 400 ML - BLACK BOOST SPRAY",
+  "preco": 40.9
+ },
+ {
+  "codigo": "DBQI012",
+  "descricao": "REVITALIZADOR DE PLASTICO 500ML - REBOOT",
+  "preco": 57.9
+ },
+ {
+  "codigo": "DHCI013",
+  "descricao": "LIMPADOR 4X1 1,5L - D-CLEAN",
+  "preco": 43.9
+ },
+ {
+  "codigo": "DPS019",
+  "descricao": "KIT PPF (4 CONCHAS \"10X10CM\" + 2 TIRAS 1,5M) - D-FEND",
+  "preco": 93.9
+ },
+ {
+  "codigo": "DHCI058",
+  "descricao": "LAVA AUTO DESINCRUSTANTE 5L - D-MOL",
+  "preco": 98.9
+ },
+ {
+  "codigo": "DHCI018",
+  "descricao": "LAVA AUTO DESINCRUSTANTE 1,5L - D-MOL",
+  "preco": 45.9
+ },
+ {
+  "codigo": "DHCI008",
+  "descricao": "LAVA AUTO DESINCRUSTANTE 500ML - D-MOL",
+  "preco": 19.9
+ },
+ {
+  "codigo": "DHCI004",
+  "descricao": "LIMPADOR PARA PNEUS E BORRACHAS - D-RET 500ML",
+  "preco": 28.9
+ },
+ {
+  "codigo": "DBQI004",
+  "descricao": "LIMPA VIDRO 500MLS - SHARK GLASS (GATILHO SPRAY)",
+  "preco": 25.9
+ },
+ {
+  "codigo": "DBT040",
+  "descricao": "TOALHA DE MICROFIBRA - DB TOWEL GLASS - 320 GSM 40X40CM CINZA",
+  "preco": 23.01
+ },
+ {
+  "codigo": "DBT001",
+  "descricao": "TOALHA DE MICROFIBRA - DB TOWEL - 350 GSM 40X40CM AZUL",
+  "preco": 23.01
+ },
+ {
+  "codigo": "DBT011",
+  "descricao": "TOALHA DE MICROFIBRA - DB TOWEL - 400 GSM 40X60CM AZUL",
+  "preco": 23.01
+ },
+ {
+  "codigo": "DHCI055",
+  "descricao": "SANITIZANTE FINALIZADOR 5L - DUB BOYZ SANI URBAN",
+  "preco": 65.9
+ },
+ {
+  "codigo": "DHCI056",
+  "descricao": "SANITIZANTE FINALIZADOR 5L - DUB BOYZ SANI SWEET",
+  "preco": 65.9
+ },
+ {
+  "codigo": "DHCI057",
+  "descricao": "SANITIZANTE FINALIZADOR 5L - DUB BOYZ SANI PRIME",
+  "preco": 65.9
+ },
+ {
+  "codigo": "DHCI017",
+  "descricao": "SANITIZANTE FINALIZADOR 1,5L - DUB BOYZ SANI PRIME",
+  "preco": 26.9
+ },
+ {
+  "codigo": "DHCI016",
+  "descricao": "SANITIZANTE FINALIZADOR 1,5L - DUB BOYZ SANI SWEET",
+  "preco": 26.9
+ },
+ {
+  "codigo": "DHCI015",
+  "descricao": "SANITIZANTE FINALIZADOR 1,5L - DUB BOYZ SANI URBAN",
+  "preco": 26.9
+ },
+ {
+  "codigo": "2005026",
+  "descricao": "TOALHA MICROFIBRA SEM COSTURA VONIXX 40X60 350GSM",
+  "preco": 20.9
+ },
+ {
+  "codigo": "2051025",
+  "descricao": "TOALHA FELPUDA 500GSM 40X60CM",
+  "preco": 29.9
+ },
+ {
+  "codigo": "701993900",
+  "descricao": "SNOW FOAM GRAVITY - SGT9939",
+  "preco": 172.9
+ },
+ {
+  "codigo": "752013921",
+  "descricao": "LUVA MICROFIBRA 20X26CM SGT",
+  "preco": 24.9
+ },
+ {
+  "codigo": "1702994300",
+  "descricao": "SPRAYER 360 GRAUS RESISTENTE A QUIMICOS 1L - SGT9943",
+  "preco": 81.9
+ },
+ {
+  "codigo": "764990001",
+  "descricao": "BICO PONTEIRA EXTRATORA UNIVERSAL COM ADAPTADOR 32 A 38MM SGT",
+  "preco": 20.9
+ },
+ {
+  "codigo": "2002040001",
+  "descricao": "ESCOVA LIMPEZA LONGA CAIXA DE RODAS - VENETO",
+  "preco": 52.9
+ },
+ {
+  "codigo": "761091026",
+  "descricao": "BICO LEQUE PARA LAVADORAS DE ALTA PRESSAO",
+  "preco": 95.9
+ },
+ {
+  "codigo": "761091023",
+  "descricao": "BICO TURBO 030 DIAM. 1.1MM LINHA ECONOMICA",
+  "preco": 83.9
+ },
+ {
+  "codigo": "1702994400",
+  "descricao": "PULVERIZADOR DILUIDOR GERADOR DE ESPUMA 2 EM 1 500ML SGT",
+  "preco": 13.9
+ },
+ {
+  "codigo": "701992405",
+  "descricao": "PULVERIZADOR COMPRESSAO MANUAL SNOW CHANTILLY VENETO",
+  "preco": 71.9
+ },
+ {
+  "codigo": "701992400",
+  "descricao": "PULVERIZADOR COMPRESSAO MANUAL SNOW PUMP 3 EM 1 SGT",
+  "preco": 71.9
+ },
+ {
+  "codigo": "2050603",
+  "descricao": "REGISTRO MANGUEIRA ROSCA 1/4",
+  "preco": 37.9
+ },
+ {
+  "codigo": "2005217",
+  "descricao": "KIT REPARO PARA PULVERIZADOR MANUAL SNOW FOAM VONIXX",
+  "preco": 34.9
+ },
+ {
+  "codigo": "2050872",
+  "descricao": "ADAPTADOR ENGATE RAPIDO M22",
+  "preco": 42.9
+ },
+ {
+  "codigo": "1",
+  "descricao": "ADAPTADOR DE SAIDA PARA MANGUEIRA LAVADORA ALTA PRESSAO M22",
+  "preco": 64.9
+ },
+ {
+  "codigo": "KIT082807",
+  "descricao": "KIT LAVAGEM MOTO - TOK FINAL, VEXUS, VERNIZ MOTOR E V-FLOC",
+  "preco": 207.9
+ },
+ {
+  "codigo": "2050442",
+  "descricao": "REMOVEDOR DE PICHE E COLA - TARGUS 500ML ZACS",
+  "preco": 48.9
+ },
+ {
+  "codigo": "2018006",
+  "descricao": "VITRIFICADOR PARA PINTURA V-PAINT 20ML",
+  "preco": 78.9
+ },
+ {
+  "codigo": "2050428",
+  "descricao": "LIMPADOR DE RODAS E MOTORES - VEXUS 5L",
+  "preco": 87.9
+ },
+ {
+  "codigo": "1040005",
+  "descricao": "V80 SELANTE SINTETICO 240ML",
+  "preco": 39.9
+ },
+ {
+  "codigo": "2012050",
+  "descricao": "SANITIZANTE FINALIZADOR 5L VONIXX",
+  "preco": 77.9
+ },
+ {
+  "codigo": "2012049",
+  "descricao": "LIMPADOR PARA ESTOFADOS - EXTRACTUS 5L",
+  "preco": 70.9
+ },
+ {
+  "codigo": "2012048",
+  "descricao": "LIMPADOR BACTERICIDA PARA ESTOFADOS - BACTRAN 5L",
+  "preco": 75.9
+ },
+ {
+  "codigo": "KIT280772",
+  "descricao": "KIT LIMPEZA MOTOR E RODAS - VEXUS, VERNIZ MOTOR AEROSSOL E PINCEL",
+  "preco": 80.9
+ },
+ {
+  "codigo": "812",
+  "descricao": "DESINCRUSTANTE ACIDO - ALUMINIUM 1,5L NITRO",
+  "preco": 46.9
+ },
+ {
+  "codigo": "807",
+  "descricao": "LAVA AUTOS DESINCRUSTANTE - LAMAX 1,5L NITRO",
+  "preco": 33.9
+ },
+ {
+  "codigo": "803",
+  "descricao": "DESENGRAXANTE ALCALINO CONCENTRADO - ALTROX 1,5L NITROX",
+  "preco": 18.9
+ },
+ {
+  "codigo": "802",
+  "descricao": "DESINCRUSTANTE ACIDO - ACITROX 1,5L NITROX",
+  "preco": 20.9
+ },
+ {
+  "codigo": "800",
+  "descricao": "SANITIZANTE CARRO NOVO 1,5L NITRO",
+  "preco": 31.9
+ },
+ {
+  "codigo": "797",
+  "descricao": "SANITIZANTE FRESH 1,5L NITRO",
+  "preco": 31.9
+ },
+ {
+  "codigo": "762",
+  "descricao": "LIMPADOR MULTIUSO DESENGRAXANTE - HT7 1,5L NITRO",
+  "preco": 31.9
+ },
+ {
+  "codigo": "600",
+  "descricao": "DESINCRUSTANTE ACIDO - ACITROX 5L NITROX",
+  "preco": 44.9
+ },
+ {
+  "codigo": "595",
+  "descricao": "DESENGRAXANTE ALCALINO CONCENTRADO - ALTROX 5L NITROX",
+  "preco": 38.9
+ },
+ {
+  "codigo": "593",
+  "descricao": "LAVA AUTOS 5L NITROX",
+  "preco": 36.9
+ },
+ {
+  "codigo": "577",
+  "descricao": "VERNIZ DE MOTOR - VENON 500ML NITRO",
+  "preco": 42.9
+ },
+ {
+  "codigo": "574",
+  "descricao": "REVITALIZADOR DE PNEUS - RUBBER PRO 500ML NITRO",
+  "preco": 49.9
+ },
+ {
+  "codigo": "287",
+  "descricao": "RESTAURADOR DE PLASTICOS - RENOVEX 500ML NITRO",
+  "preco": 45.9
+ },
+ {
+  "codigo": "270",
+  "descricao": "DESINCRUSTANTE ACIDO - ALUMINIUM 500ML NITRO",
+  "preco": 23.9
+ },
+ {
+  "codigo": "264",
+  "descricao": "LAVA AUTOS - SPEEL CAR 500ML NITRO",
+  "preco": 19.9
+ },
+ {
+  "codigo": "258",
+  "descricao": "LIMPADOR MULTIUSO DESENGRAXANTE - HT7 500ML NITRO",
+  "preco": 24.9
+ },
+ {
+  "codigo": "242",
+  "descricao": "SANITIZANTE CARRO NOVO 200ML NITRO",
+  "preco": 17.9
+ },
+ {
+  "codigo": "241",
+  "descricao": "SANITIZANTE BOM AR 200ML NITRO",
+  "preco": 17.9
+ },
+ {
+  "codigo": "KIT504751",
+  "descricao": "KIT LIMPEZA DE SOFA SISTEMA VSC 1,5L - EXTRACTUS, BACTRAN E SANITIZANTE",
+  "preco": 109.9
+ },
+ {
+  "codigo": "2050885",
+  "descricao": "ESCOVA PARA FURO DE RODAS PEQUENA VINTEX",
+  "preco": 30.9
+ },
+ {
+  "codigo": "2050594",
+  "descricao": "SNOW FOAM HOBBY CILINDRICA 900ML VINTEX",
+  "preco": 161.9
+ },
+ {
+  "codigo": "2050455",
+  "descricao": "RENOVA PLASTICOS 500ML",
+  "preco": 24.9
+ },
+ {
+  "codigo": "2050463",
+  "descricao": "LIMPA VIDROS 4 EM 1 - GLAZY 1,5L",
+  "preco": 57.9
+ },
+ {
+  "codigo": "2050141",
+  "descricao": "AROMA HOT COFFEE",
+  "preco": 14.9
+ },
+ {
+  "codigo": "2051022",
+  "descricao": "CONDICIONADOR DE PLASTICO 3 EM 1 - TRYON 240ML",
+  "preco": 30.9
+ },
+ {
+  "codigo": "2050488",
+  "descricao": "LAVA AUTOS - MITTUS 1L ZACS",
+  "preco": 38.9
+ },
+ {
+  "codigo": "2051047",
+  "descricao": "ESPONJA MICROFIBRA TENTACULOS C ELASTICO ZACS",
+  "preco": 25.9
+ },
+ {
+  "codigo": "2051026",
+  "descricao": "REVITALIZADOR DE PNEUS - SHINY 240ML",
+  "preco": 36.9
+ },
+ {
+  "codigo": "2050875",
+  "descricao": "ESCOVA PARA FURO DE RODAS GRANDE VINTEX",
+  "preco": 33.9
+ },
+ {
+  "codigo": "2040000",
+  "descricao": "LAVA AUTOS V-FLOC 240ML",
+  "preco": 18.9
+ },
+ {
+  "codigo": "2050615",
+  "descricao": "PISTOLA PARA LAVADORA ALTA PRESSAO FAST",
+  "preco": 188.9
+ },
+ {
+  "codigo": "2005122",
+  "descricao": "ADAPTADOR SNOW FOAM KARCHER K G1/4\"F",
+  "preco": 50.9
+ },
+ {
+  "codigo": "2005159",
+  "descricao": "ADAPTADOR KARCHER HD SERIES",
+  "preco": 76.9
+ },
+ {
+  "codigo": "2050132",
+  "descricao": "AROMA FINE LEATHER",
+  "preco": 14.9
+ },
+ {
+  "codigo": "2050138",
+  "descricao": "AROMA COLD BLACK",
+  "preco": 14.9
+ },
+ {
+  "codigo": "PL00344-1",
+  "descricao": "LIMPADOR DESINCRUSTANTE AR-CONDICIONADO 1L AR DA TERRA",
+  "preco": 28.9
+ },
+ {
+  "codigo": "PL00344-5",
+  "descricao": "LIMPADOR DESINCRUSTANTE AR-CONDICIONADO 5L AR DA TERRA",
+  "preco": 88.9
+ },
+ {
+  "codigo": "PL00060",
+  "descricao": "ESPUMA LIMPADORA DE AR CONDICIONADO CITRUS 300ML AEROSSOL AR DA TERRA",
+  "preco": 31.9
+ },
+ {
+  "codigo": "PL00335",
+  "descricao": "ESPUMA LIMPADORA DE AR CONDICIONADO IONS DE PRATA 300ML AEROSSOL AR DA TERRA",
+  "preco": 34.9
+ },
+ {
+  "codigo": "PL00372",
+  "descricao": "LIMPADOR HIGIENIZADOR - REFRICLEAN 500ML AR DA TERRA",
+  "preco": 25.9
+ },
+ {
+  "codigo": "PL00501",
+  "descricao": "LIMPA AR CONDICIONADO GRANADA - CITRUS",
+  "preco": 25.9
+ },
+ {
+  "codigo": "PL00502",
+  "descricao": "LIMPA AR CONDICIONADO GRANADA - LAVANDA",
+  "preco": 25.9
+ },
+ {
+  "codigo": "PL00384",
+  "descricao": "FLUIDO LIMPEZA AR-CONDICIONADO - AIR FLUSH 900 ML",
+  "preco": 66.9
+ },
+ {
+  "codigo": "KIT391412",
+  "descricao": "KIT LIMPEZA VIDROS - GLAZY, GLAZY ANTI-FOG E PANO MAGICO",
+  "preco": 84.9
+ },
+ {
+  "codigo": "KIT1626",
+  "descricao": "KIT LAVAGEM AUTOMOTIVA - LAVA AUTOS, PNEU PRETINHO",
+  "preco": 34.9
+ },
+ {
+  "codigo": "KIT443927",
+  "descricao": "KIT LIMPEZA INTERNA PAINEL - SINTRA FAST + INTENSE",
+  "preco": 83.9
+ },
+ {
+  "codigo": "KIT886782",
+  "descricao": "KIT ZACS LAVAGEM AUTOMOTIVA - MITTUS, CHERRY WAX E MINUX",
+  "preco": 104.9
+ },
+ {
+  "codigo": "KIT121027",
+  "descricao": "KIT LIMPEZA E HIGIENIZACAO BANCOS COURO - HIGICOURO E HIDRACOURO",
+  "preco": 69.9
+ },
+ {
+  "codigo": "KIT165416",
+  "descricao": "KIT PRE-LAVAGEM AUTOMOTIVA - ACIDUS, IMPACT E V-MOL 1,5L",
+  "preco": 127.9
+ },
+ {
+  "codigo": "KIT064716",
+  "descricao": "KIT PRE-LAVAGEM E LAVAGEM - REMOVEX, ALUMAX E V-MOL 1,5L",
+  "preco": 89.9
+ },
+ {
+  "codigo": "2050185",
+  "descricao": "SUPORTE VENTILADO ORBITAL 6\" ZACS",
+  "preco": 72.9
+ },
+ {
+  "codigo": "2050479",
+  "descricao": "LIMPADOR AUTOMOTIVO - ZYON 500ML ZACS",
+  "preco": 21.9
+ },
+ {
+  "codigo": "1040014",
+  "descricao": "LIMPA VIDROS ANTI-EMBACANTE - GLAZY ANTI-FOG 500ML",
+  "preco": 39.9
+ },
+ {
+  "codigo": "PW-C04",
+  "descricao": "LAVADORA ALTA PRESSAO PW-C04 220V",
+  "preco": 629.3
+ },
+ {
+  "codigo": "PW-C09",
+  "descricao": "LAVADORA ALTA PRESSAO PW-C09 220V",
+  "preco": 795.9
+ },
+ {
+  "codigo": "1040020",
+  "descricao": "CERA LIMPADORA LIQUIDA SPRAY - LUSTER 500ML",
+  "preco": 44.9
+ },
+ {
+  "codigo": "2050133",
+  "descricao": "AROMA APPLE AND CINNAMON",
+  "preco": 14.9
+ },
+ {
+  "codigo": "2050525",
+  "descricao": "POLITRIZ ROTATIVA 1650W 127V ZACS",
+  "preco": 749.9
+ },
+ {
+  "codigo": "2005166",
+  "descricao": "MINI STICK PARA LIMPEZA TIPO 7 - PONTA FINA",
+  "preco": 1.9
+ },
+ {
+  "codigo": "2005164",
+  "descricao": "MINI STICK PARA LIMPEZA TIPO 5 - COMPRIDO",
+  "preco": 1.9
+ },
+ {
+  "codigo": "2005070",
+  "descricao": "MINI STICK PARA LIMPEZA TIPO 2 - GRANDE",
+  "preco": 2.9
+ },
+ {
+  "codigo": "904903",
+  "descricao": "EXTRATOR DE JUNTAS HOMOCINETICAS",
+  "preco": 149.9
+ },
+ {
+  "codigo": "900457",
+  "descricao": "JG PRESILHAS AUTOMOTIVAS 625PCS",
+  "preco": 99.9
+ },
+ {
+  "codigo": "MT064031",
+  "descricao": "FITA CREPE AUTOMOTIVA VERDE 24mm X 40m",
+  "preco": 6.9
+ },
+ {
+  "codigo": "MT062102",
+  "descricao": "FITA CREPE AUTOMOTIVA VERDE 18mm X 40m",
+  "preco": 4.9
+ },
+ {
+  "codigo": "904425",
+  "descricao": "TORQUIMETRO 1/2\" 28-210NM *",
+  "preco": 250.9
+ },
+ {
+  "codigo": "2050876",
+  "descricao": "ESCOVA LIMPEZA CINTO DE SEGURANCA ZACS",
+  "preco": 19.9
+ },
+ {
+  "codigo": "2050896",
+  "descricao": "RESERVATORIO PET TRANSPARENTE P/ SNOW 1L",
+  "preco": 40.9
+ },
+ {
+  "codigo": "53227.05",
+  "descricao": "LIMPA AR CONDICIONADO SPRAY ORBI AIR CARRO NOVO 200ML",
+  "preco": 18.9
+ },
+ {
+  "codigo": "6864130220",
+  "descricao": "EXTRATORA P/ LIMPEZA ELV1300 220V VONDER",
+  "preco": 1299.9
+ },
+ {
+  "codigo": "6864246020",
+  "descricao": "ASPIRADOR DE PO/LIQUIDOS APV2460 220V VD",
+  "preco": 1933.9
+ },
+ {
+  "codigo": "2050892",
+  "descricao": "PINCEL DETALHAMENTO N.14 CERDAS MEDIAS VONIXX",
+  "preco": 9.9
+ },
+ {
+  "codigo": "2050871",
+  "descricao": "ADAPTADOR M22 X 1/4",
+  "preco": 67.9
+ },
+ {
+  "codigo": "2050893",
+  "descricao": "PINCEL DETALHAMENTO N.14 CERDAS MACIAS VONIXX",
+  "preco": 9.9
+ },
+ {
+  "codigo": "2050623",
+  "descricao": "REGISTRO COM ENGATE RAP LAV ALTA PRESSAO",
+  "preco": 75.9
+ },
+ {
+  "codigo": "2050648",
+  "descricao": "PINCEL ULTRA MACIO 2.0",
+  "preco": 19.9
+ },
+ {
+  "codigo": "2050647",
+  "descricao": "PINCEL CERDAS MACIAS 2.0",
+  "preco": 17.9
+ },
+ {
+  "codigo": "2050621",
+  "descricao": "JG 3 ESCOVA ACO LATAO NYLON DUPLA FACE",
+  "preco": 23.9
+ },
+ {
+  "codigo": "2050622",
+  "descricao": "ESPONJA MICROFIBRA TENTACULOS COM ELASTICO",
+  "preco": 28.9
+ },
+ {
+  "codigo": "2050602",
+  "descricao": "PINO ENGATE G-2PF 1/4 LAV ALTA PRESSAO",
+  "preco": 18.9
+ },
+ {
+  "codigo": "2050598",
+  "descricao": "ESCOVA MICROFIBRA LIMPEZA RODAS PEQUENA",
+  "preco": 48.9
+ },
+ {
+  "codigo": "2050596",
+  "descricao": "ESCOVA MICROFIBRA LIMPEZA RODAS MEDIA",
+  "preco": 58.9
+ },
+ {
+  "codigo": "2050601",
+  "descricao": "ENGATE RAPIDO G-2SF 1/4 LAV ALTA PRESSAO",
+  "preco": 33.9
+ },
+ {
+  "codigo": "2050532",
+  "descricao": "ESCOVA LIMPEZA VIDRO 11,5X5,5CM VONIXX",
+  "preco": 35.9
+ },
+ {
+  "codigo": "2050542",
+  "descricao": "COPO DOSADOR 100ML",
+  "preco": 4.9
+ },
+ {
+  "codigo": "2050481",
+  "descricao": "MAQUIADOR DE PNEUS EM GEL - MINUX 1L ZACS",
+  "preco": 21.9
+ },
+ {
+  "codigo": "2050522",
+  "descricao": "ESCOVA PARA LIMPEZA DE PNEUS VONIXX",
+  "preco": 28.9
+ },
+ {
+  "codigo": "2050128",
+  "descricao": "PANO MICROFIBRA 28X28CM 220GSM ZACS",
+  "preco": 3.9
+ },
+ {
+  "codigo": "2050468",
+  "descricao": "RENOVADOR DE PLASTICOS INTERNOS - INTENSE 240ML",
+  "preco": 21.9
+ },
+ {
+  "codigo": "2050303",
+  "descricao": "APLICADOR PRODUTOS PNEU ZACS",
+  "preco": 5.9
+ },
+ {
+  "codigo": "2917",
+  "descricao": "TOALHA SECAGEM 50X80 500GSM - PANO MAGICO PURPLE AKORA",
+  "preco": 39.9
+ },
+ {
+  "codigo": "2887",
+  "descricao": "TOALHA MICROFIBRA 40X40 400GSM - PANO MAGICO BLACK AKORA",
+  "preco": 12.9
+ },
+ {
+  "codigo": "612",
+  "descricao": "PANO LIMPA VIDROS 40X40 300GSM - PANO MAGICO AKORA",
+  "preco": 14.9
+ },
+ {
+  "codigo": "2050148",
+  "descricao": "JG 05 BICOS PARA LAVADORA D ALTA PRESSAO",
+  "preco": 89.9
+ },
+ {
+  "codigo": "2050147",
+  "descricao": "SILICONE LIQUIDO 1,5L",
+  "preco": 61.9
+ },
+ {
+  "codigo": "2051040",
+  "descricao": "KIT DE REPARO PULVERIZADOR 1,5L VINTEX",
+  "preco": 17.9
+ },
+ {
+  "codigo": "2051042",
+  "descricao": "PULVERIZADOR DE COMPRESSAO MANUAL 1,5L",
+  "preco": 71.9
+ },
+ {
+  "codigo": "2050469",
+  "descricao": "RESTAURADOR DE PLASTICOS - RESTAURAX 240ML",
+  "preco": 31.9
+ },
+ {
+  "codigo": "2050541",
+  "descricao": "PULVERIZADOR COMPRESSAO MANUAL 1.8L ZACS",
+  "preco": 90.9
+ },
+ {
+  "codigo": "2050445",
+  "descricao": "BOINA POLIMENTO DE VIDROS TIPO LONA 5\"",
+  "preco": 52.9
+ },
+ {
+  "codigo": "2050444",
+  "descricao": "BOINA POLIMENTO DE VIDROS TIPO CARPETE 5",
+  "preco": 52.9
+ },
+ {
+  "codigo": "2050448",
+  "descricao": "COMPOSTO POLIDOR PARA VIDROS - OPTY 240ML",
+  "preco": 115.9
+ },
+ {
+  "codigo": "2050112",
+  "descricao": "BOINA VOXER VELUDO PRETA LUSTRO 6\"",
+  "preco": 57.9
+ },
+ {
+  "codigo": "2050109",
+  "descricao": "BOINA VELUDO VOXER AZUL REFINO 6 POL",
+  "preco": 57.9
+ },
+ {
+  "codigo": "2050106",
+  "descricao": "BOINA JEANS VOXER BRANCA CORTE 6 POL",
+  "preco": 48.9
+ },
+ {
+  "codigo": "2050063",
+  "descricao": "PULVERIZADOR SPRAY CONTINUO 300ML",
+  "preco": 38.9
+ },
+ {
+  "codigo": "2011110",
+  "descricao": "ESCOVA LIMPEZA CORRENTE MOTO RAZUX",
+  "preco": 24.9
+ },
+ {
+  "codigo": "2011106",
+  "descricao": "LAVA AUTOS - MITTUS 500ML ZACS",
+  "preco": 15.9
+ },
+ {
+  "codigo": "2011098",
+  "descricao": "LIMPADOR DE BOINAS 3L - SOULT PRO",
+  "preco": 61.9
+ },
+ {
+  "codigo": "2011090",
+  "descricao": "OTIMIZADOR PARA POLIMENTO - GLIZZ 500ML",
+  "preco": 57.9
+ },
+ {
+  "codigo": "2011025",
+  "descricao": "ESCOVA SILICONE REMOVE PELOS",
+  "preco": 38.9
+ },
+ {
+  "codigo": "2011024",
+  "descricao": "ESCOVA LIMPEZA TAPETES E CARPETES",
+  "preco": 37.9
+ },
+ {
+  "codigo": "2010032",
+  "descricao": "SUPER CERA 200G",
+  "preco": 14.9
+ },
+ {
+  "codigo": "2009057",
+  "descricao": "RESTAURADOR DE VIDROS - PRIZM 1,5L",
+  "preco": 70.9
+ },
+ {
+  "codigo": "2009009",
+  "descricao": "CERA EM PASTA CARNAUBA HYBRID WAX 120ML",
+  "preco": 40.9
+ },
+ {
+  "codigo": "2005227",
+  "descricao": "VERNIZ DE MOTOR - VEROM 1,5L",
+  "preco": 73.9
+ },
+ {
+  "codigo": "2005157",
+  "descricao": "FILTRO ACO INOX SNOW FOAM",
+  "preco": 25.9
+ },
+ {
+  "codigo": "2005150",
+  "descricao": "BOINA VOXER LA COM ESPONJA 6 POL",
+  "preco": 66.9
+ },
+ {
+  "codigo": "2005147",
+  "descricao": "BOINA VOXER CORTE PESADO VERDE 6 POL",
+  "preco": 66.9
+ },
+ {
+  "codigo": "2005144",
+  "descricao": "BOINA VOXER CORTE MEDIO AZUL 6 POL",
+  "preco": 66.9
+ },
+ {
+  "codigo": "2005138",
+  "descricao": "BOINA VOXER REFINO LARANJA 6\"",
+  "preco": 60.9
+ },
+ {
+  "codigo": "2005135",
+  "descricao": "BOINA VOXER LUSTRO AZUL CLARO 6 POL",
+  "preco": 67.9
+ },
+ {
+  "codigo": "2005125",
+  "descricao": "ADAPTADOR SNOW FOAM 1/4 F ENGATE RAPIDO",
+  "preco": 35.9
+ },
+ {
+  "codigo": "2005124",
+  "descricao": "ADAPTADOR SNOW FOAM 1/4 F G1/4 POL F",
+  "preco": 33.9
+ },
+ {
+  "codigo": "2005114",
+  "descricao": "PAR LUVAS MICROFIBRA PARA INTERIORES VONIXX",
+  "preco": 27.9
+ },
+ {
+  "codigo": "2005067",
+  "descricao": "JG 03 ESCOVAS DETALHAMENTO NYLON, AÇO E LATÃO",
+  "preco": 19.9
+ },
+ {
+  "codigo": "2005027",
+  "descricao": "TOALHA MICROFIBRA SECAGEM 50X90 350GSM VONIXX",
+  "preco": 38.9
+ },
+ {
+  "codigo": "2005020",
+  "descricao": "TOALHA MICROFIBRA S COSTURA VONIXX 40X40 350GSM",
+  "preco": 15.9
+ },
+ {
+  "codigo": "2005000",
+  "descricao": "APLICADOR MICROFIBRA RAZUX",
+  "preco": 19.9
+ },
+ {
+  "codigo": "1040018",
+  "descricao": "RESTAURADOR DE PNEUS PIGMENTADO - REXER 240ML",
+  "preco": 35.9
+ },
+ {
+  "codigo": "1040016",
+  "descricao": "LIMPADOR ACIDO AUTOMOTIVO - ACIDUS PRO 1,5L",
+  "preco": 48.9
+ },
+ {
+  "codigo": "1040011",
+  "descricao": "LIMPADOR ACIDO AUTOMOTIVO - ACIDUS FAST 500ML",
+  "preco": 26.9
+ },
+ {
+  "codigo": "1040010",
+  "descricao": "CERA LIMPADORA BLEND CLEANER WAX 240ML VONIXX",
+  "preco": 35.9
+ },
+ {
+  "codigo": "out/01",
+  "descricao": "ADITIVO PARA RADIADOR CONCENTRADO 1L PARAFLU",
+  "preco": 28.9
+ },
+ {
+  "codigo": "09135.6",
+  "descricao": "SILICONE SPRAY LAVANDA",
+  "preco": 21.9
+ },
+ {
+  "codigo": "752013995",
+  "descricao": "ALMOFADA EM MICROFIBRA PARA LAVAGEM",
+  "preco": 27.9
+ },
+ {
+  "codigo": "752013642",
+  "descricao": "DISCO VELCRADO 5 C FUROS",
+  "preco": 29.9
+ },
+ {
+  "codigo": "752013639",
+  "descricao": "DISCO VELCRADO 6 C FUROS",
+  "preco": 33.9
+ },
+ {
+  "codigo": "706303500",
+  "descricao": "MACACO PNEUMATICO 3,5TON BOLSA 3 GOMOS - SGT3035",
+  "preco": 1483.9
+ },
+ {
+  "codigo": "703750002",
+  "descricao": "CHAVE DE IMPACTO 1/2 A BATERIA 620 NM 20V4AH LIION 2 BAT BRUSHLESS - SGT7500A",
+  "preco": 1395.9
+ },
+ {
+  "codigo": "703710100",
+  "descricao": "PRO PARAFUSADEIRA E FURADEIRA A BATERIA 10MM - SGT7101",
+  "preco": 175.9
+ },
+ {
+  "codigo": "703710000",
+  "descricao": "PARAFUSADEIRA E FURADEIRA DE IMPACTO A BATERIA 10MM - SGT7100",
+  "preco": 304.9
+ },
+ {
+  "codigo": "701385100",
+  "descricao": "AEROGRAFO GRAVIDADE 0,3MM COPO 7ML - SGT3851",
+  "preco": 180.9
+ },
+ {
+  "codigo": "603141010",
+  "descricao": "JOGO DE SOQUETES DE IMPACTO 1/2 LONGOS PARA RODAS DE LIGA LEVE 171921MM CRMO",
+  "preco": 157.9
+ },
+ {
+  "codigo": "2050137",
+  "descricao": "AROMA NEW CAR",
+  "preco": 14.9
+ },
+ {
+  "codigo": "2005132",
+  "descricao": "BOINA VOXER SUPER LUSTRO VERMELHA 6\"",
+  "preco": 60.9
+ },
+ {
+  "codigo": "2050656",
+  "descricao": "PINCEL TRINCHA 50MM",
+  "preco": 6.9
+ },
+ {
+  "codigo": "2050655",
+  "descricao": "PINCEL TRINCHA 38.5MM",
+  "preco": 5.9
+ },
+ {
+  "codigo": "2050654",
+  "descricao": "PINCEL TRINCHA 25MM",
+  "preco": 5.9
+ },
+ {
+  "codigo": "2050482",
+  "descricao": "MAQUIADOR DE PNEUS EM GEL - MINUX 500ML ZACS",
+  "preco": 14.9
+ },
+ {
+  "codigo": "2050360",
+  "descricao": "SOPRADOR TERMICO FAST 1250W 127V",
+  "preco": 579.9
+ },
+ {
+  "codigo": "2050467",
+  "descricao": "CERA 4 EM 1 - CHERRY WAX 500ML ZACS",
+  "preco": 24.9
+ },
+ {
+  "codigo": "699990062",
+  "descricao": "CARRINHO 3 BANDEJAS AZUL",
+  "preco": 352.9
+ },
+ {
+  "codigo": "701992900",
+  "descricao": "SPRAYER VITON GOLDEN SUPER RESISTENTE A QUIMICOS - SGT9929",
+  "preco": 64.9
+ },
+ {
+  "codigo": "701992800",
+  "descricao": "SPRAYER MULTIUSO RESISTENTE A ACIDOS E ALCALINOS - SGT9928",
+  "preco": 49.9
+ },
+ {
+  "codigo": "2050624",
+  "descricao": "LIMPA VIDROS RETRATIL",
+  "preco": 57.9
+ },
+ {
+  "codigo": "752013972",
+  "descricao": "ESCOVA LIMPEZA ESTOFADOS AGRESSIVA 120MMM M14 FURADEIRA E POLITRIZ PRETA",
+  "preco": 39.9
+ },
+ {
+  "codigo": "752013971",
+  "descricao": "ESCOVA LIMPEZA ESTOFADOS AGRESSIVA 120MMM M14 FURADEIRA E POLITRIZ VERMELHA",
+  "preco": 39.9
+ },
+ {
+  "codigo": "752013970",
+  "descricao": "ESCOVA LIMPEZA ESTOFADOS AGRESSIVA 120MMM M14 FURADEIRA E POLITRIZ BRANCA",
+  "preco": 39.9
+ },
+ {
+  "codigo": "701301121",
+  "descricao": "PISTOLA DE PINTURA 1.4 HVPL GRAVIDADE 600ML - SGT3011A",
+  "preco": 129.9
+ },
+ {
+  "codigo": "2050129",
+  "descricao": "APLICADOR ESPUMA ZACS",
+  "preco": 3.9
+ },
+ {
+  "codigo": "2008025",
+  "descricao": "LIMPADOR MULTIACAO 5L",
+  "preco": 39.9
+ },
+ {
+  "codigo": "1040000",
+  "descricao": "LAVA AUTOS COM PROTECAO SIO2 - HYDROX WASH 500ML",
+  "preco": 75.9
+ },
+ {
+  "codigo": "2051018",
+  "descricao": "SELANTE COATING CERAMICO HIDRO-REATIVO - HYDROX FAST 500ML",
+  "preco": 32.9
+ },
+ {
+  "codigo": "2051019",
+  "descricao": "SELANTE COATING CERAMICO HIDRO-REATIVO CONCENTRADO - HYDROX PRO 500ML",
+  "preco": 90.9
+ },
+ {
+  "codigo": "1040001",
+  "descricao": "LAVA AUTOS COM PROTECAO SIO2 - HYDROX WASH 240ML",
+  "preco": 49.9
+ },
+ {
+  "codigo": "2008021",
+  "descricao": "SANITIZANTE FRUTAL 5L",
+  "preco": 63.9
+ },
+ {
+  "codigo": "2008012",
+  "descricao": "SANITIZANTE BOM AR 5L",
+  "preco": 63.9
+ },
+ {
+  "codigo": "2008035",
+  "descricao": "SANITIZANTE BOM AR 1,5L",
+  "preco": 24.9
+ },
+ {
+  "codigo": "2010002",
+  "descricao": "AROMA GEL CARRO NOVO 60G",
+  "preco": 12.9
+ },
+ {
+  "codigo": "2010009",
+  "descricao": "AROMA SPRAY MORANGO 60ML",
+  "preco": 14.9
+ },
+ {
+  "codigo": "2010011",
+  "descricao": "AROMA SPRAY FRESH 60ML",
+  "preco": 14.9
+ },
+ {
+  "codigo": "2018022",
+  "descricao": "LAVA MOTOS DESENGRAXANTE MOTO-V 1,5L",
+  "preco": 59.9
+ },
+ {
+  "codigo": "2011009",
+  "descricao": "MULTILIMPADOR PARA LIMPEZA PESADA - IMPACT 5L",
+  "preco": 68.9
+ },
+ {
+  "codigo": "2011006",
+  "descricao": "LAVAGEM ECOLOGICA AUTOMOTIVA V-ECO 1,5L",
+  "preco": 67.9
+ },
+ {
+  "codigo": "2050182",
+  "descricao": "POLITRIZ ROTO-ORBITAL 900W 127V ZACS",
+  "preco": 800.9
+ },
+ {
+  "codigo": "2005261",
+  "descricao": "ESCOVA LIMPEZA DE COURO",
+  "preco": 28.9
+ },
+ {
+  "codigo": "1271003000",
+  "descricao": "LIXA D'AGUA 401Q G3000 3M",
+  "preco": 5.9
+ },
+ {
+  "codigo": "1271002500",
+  "descricao": "LIXA D'AGUA 401Q G2500 3M",
+  "preco": 5.9
+ },
+ {
+  "codigo": "1271002000",
+  "descricao": "LIXA D'AGUA 401Q G2000 3M",
+  "preco": 4.9
+ },
+ {
+  "codigo": "1271150000",
+  "descricao": "LIXA D'AGUA 401Q G1500 3M",
+  "preco": 9.9
+ },
+ {
+  "codigo": "1271120000",
+  "descricao": "LIXA D'AGUA 401Q G1200 3M",
+  "preco": 9.9
+ },
+ {
+  "codigo": "701031103",
+  "descricao": "LIXADEIRA ORBITAL 6 COM ASPIRACAO",
+  "preco": 249.9
+ },
+ {
+  "codigo": "2018020",
+  "descricao": "REMOVEDOR DE PICHE E COLA - STRIKE 1,5L",
+  "preco": 127.9
+ },
+ {
+  "codigo": "2050022",
+  "descricao": "REVITALIZADOR DE PNEUS TYRANT 240ML - RAZUX",
+  "preco": 26.9
+ },
+ {
+  "codigo": "2050001",
+  "descricao": "POLIDOR DE METAIS METALUX 100G - RAZUX",
+  "preco": 34.9
+ },
+ {
+  "codigo": "2050005",
+  "descricao": "REVITALIZADOR DE COURO KOURUM 240ML - RAZUX",
+  "preco": 24.9
+ },
+ {
+  "codigo": "2050009",
+  "descricao": "LIMPADOR DE COURO KOUREX 240ML - RAZUX",
+  "preco": 21.9
+ },
+ {
+  "codigo": "2050841",
+  "descricao": "ROLO MICROFIBRA 29X29CM 190GSM 50UND ZACS",
+  "preco": 85.9
+ },
+ {
+  "codigo": "2050357",
+  "descricao": "SOPRADOR TERMICO 600W 220V ZACS",
+  "preco": 290.9
+ },
+ {
+  "codigo": "2050358",
+  "descricao": "SOPRADOR TERMICO 600W 127V ZACS",
+  "preco": 290.9
+ },
+ {
+  "codigo": "2050553",
+  "descricao": "ASPIRADOR DE PO E AGUA VX 20L FAST 220V",
+  "preco": 523.9
+ },
+ {
+  "codigo": "2051023",
+  "descricao": "CONDICIONADOR DE PLASTICO 3 EM 1 - TRYON 500ML",
+  "preco": 45.9
+ },
+ {
+  "codigo": "2050429",
+  "descricao": "LIMPADOR PARA PNEUS E BORRACHAS - DELET 1,5L",
+  "preco": 44.9
+ },
+ {
+  "codigo": "2050509",
+  "descricao": "LUVA CLAY BAR VONIXX",
+  "preco": 141.9
+ },
+ {
+  "codigo": "2005250",
+  "descricao": "SUPORTE DE PAREDE PARA POLITRIZ",
+  "preco": 129.9
+ },
+ {
+  "codigo": "6864123020",
+  "descricao": "ASPIRADOR DE PO/LIQUIDOS APV1230 220V VD",
+  "preco": 806.9
+ },
+ {
+  "codigo": "2050018",
+  "descricao": "REMOVEDOR DE OLEO, GRAXA E PICHE FOXY 1L - RAZUX",
+  "preco": 70.9
+ },
+ {
+  "codigo": "2050887",
+  "descricao": "LIMPADOR DE ESTOFADOS - VERTEX 500ML",
+  "preco": 18.9
+ },
+ {
+  "codigo": "2050427",
+  "descricao": "LIMPADOR DE RODAS E MOTORES - VEXUS 1,5L",
+  "preco": 32.9
+ },
+ {
+  "codigo": "2011005",
+  "descricao": "VERNIZ DE MOTOR 1,5L",
+  "preco": 89.9
+ },
+ {
+  "codigo": "2051021",
+  "descricao": "SELANTE COATING CERAMICO HIDRO-REATIVO CONCENTRADO - HYDROX PRO 240ML",
+  "preco": 57.9
+ },
+ {
+  "codigo": "2050502",
+  "descricao": "PULVERIZADOR DE COMPRESSAO MANUAL 2L",
+  "preco": 153.9
+ },
+ {
+  "codigo": "2050008",
+  "descricao": "RENOVADOR DE MOTOR MOTUX 240ML - RAZUX",
+  "preco": 24.9
+ },
+ {
+  "codigo": "2005059",
+  "descricao": "TOALHA MICROFIBRA 40X40 600GSM VONIXX",
+  "preco": 25.9
+ },
+ {
+  "codigo": "2006003",
+  "descricao": "ADAPTADOR SNOW FOAM LAVOR",
+  "preco": 57.9
+ },
+ {
+  "codigo": "2050894",
+  "descricao": "SNOW FOAM FAST PET TRANSPARENTE 1L",
+  "preco": 289.9
+ },
+ {
+  "codigo": "2050895",
+  "descricao": "SNOW FOAM PRO PET TRANSPARENTE 1L",
+  "preco": 337.9
+ },
+ {
+  "codigo": "2050540",
+  "descricao": "ADAPTADOR ALUMINIO BOINA M14 PARA 5/8\" ZACS",
+  "preco": 19.9
+ },
+ {
+  "codigo": "2050359",
+  "descricao": "SOPRADOR TERMICO FAST 1250W 220V",
+  "preco": 579.9
+ },
+ {
+  "codigo": "2018007",
+  "descricao": "VITRIFICADOR DE PLASTICOS - V-PLASTIC 20ML",
+  "preco": 57.9
+ },
+ {
+  "codigo": "2018002",
+  "descricao": "VITRIFICADOR DE FAROIS - V-LIGHT 20ML",
+  "preco": 63.9
+ },
+ {
+  "codigo": "2011095",
+  "descricao": "PROTETOR DE PLASTICOS - VERSE 500ML",
+  "preco": 63.9
+ },
+ {
+  "codigo": "2011107",
+  "descricao": "VERNIZ DE MOTOR AEROSSOL 400ML",
+  "preco": 39.9
+ },
+ {
+  "codigo": "2018019",
+  "descricao": "VITRIFICADOR PARA MOTOR - V-ENERGY 50ML",
+  "preco": 129.9
+ },
+ {
+  "codigo": "2018011",
+  "descricao": "SELANTE AUTOMOTIVO - SPELL 500ML",
+  "preco": 27.9
+ },
+ {
+  "codigo": "2018005",
+  "descricao": "SELANTE CERAMICO SPRAY - SIO2-PRO 500ML",
+  "preco": 45.9
+ },
+ {
+  "codigo": "2011058",
+  "descricao": "REVITALIZADOR DE PNEUS - SHINY 500ML",
+  "preco": 55.9
+ },
+ {
+  "codigo": "2011016",
+  "descricao": "SELANTE PARA PNEUS - REVOX 500ML",
+  "preco": 40.9
+ },
+ {
+  "codigo": "2050446",
+  "descricao": "RESTAURADOR DE PLASTICOS AEROSSOL - RESTAURAX 400ML",
+  "preco": 41.9
+ },
+ {
+  "codigo": "2009015",
+  "descricao": "RESTAURADOR DE PLASTICOS - RESTAURAX 500ML",
+  "preco": 56.9
+ },
+ {
+  "codigo": "2009055",
+  "descricao": "RESTAURADOR DE PLASTICOS - RESTAURAX 1,5L",
+  "preco": 125.9
+ },
+ {
+  "codigo": "2008003",
+  "descricao": "REVITALIZADOR DE PLASTICOS EXTERNOS REJUVEX 400G",
+  "preco": 29.9
+ },
+ {
+  "codigo": "2008034",
+  "descricao": "PROTETOR DE CHASSIS E CAIXA DE RODAS PULVIFLEX 5L",
+  "preco": 69.9
+ },
+ {
+  "codigo": "2008029",
+  "descricao": "PNEU PRETINHO 5L",
+  "preco": 47.9
+ },
+ {
+  "codigo": "2010026",
+  "descricao": "PNEU PRETINHO 500ML",
+  "preco": 13.9
+ },
+ {
+  "codigo": "2008030",
+  "descricao": "PNEU PRETINHO 1,5L",
+  "preco": 23.9
+ },
+ {
+  "codigo": "2050007",
+  "descricao": "RENOVADOR DE PLASTICOS E BORRACHAS NUBER 240ML - RAZUX",
+  "preco": 28.9
+ },
+ {
+  "codigo": "2023003",
+  "descricao": "CERA LIQUIDA DE CARNAUBA - NATIVE SPRAY WAX 500ML",
+  "preco": 45.9
+ },
+ {
+  "codigo": "2023002",
+  "descricao": "CERA LIMPADORA DE CARNAUBA - NATIVE CLEANER WAX 500ML",
+  "preco": 52.9
+ },
+ {
+  "codigo": "2026027",
+  "descricao": "CERA MAQUIAGEM AUTOMOTIVA PARA PINTURA - MAKKER 500ML",
+  "preco": 45.9
+ },
+ {
+  "codigo": "2050010",
+  "descricao": "LIMPADOR DE CAPACETES KAZAN RED 240ML - RAZUX",
+  "preco": 23.9
+ },
+ {
+  "codigo": "2050020",
+  "descricao": "LIMPADOR DE CAPACETES KAZAN BLUE 240ML - RAZUX",
+  "preco": 23.9
+ },
+ {
+  "codigo": "2050439",
+  "descricao": "LIMPA VIDROS 4 EM 1 - GLAZY 500ML",
+  "preco": 27.9
+ },
+ {
+  "codigo": "2050006",
+  "descricao": "REMOVEDOR DE OLEO, GRAXA E PICHE FOXY 240ML - RAZUX",
+  "preco": 27.9
+ },
+ {
+  "codigo": "2050441",
+  "descricao": "LIMPADOR E CONDICIONADOR DE PLASTICOS INTERNOS - FLEXUS 500ML",
+  "preco": 39.9
+ },
+ {
+  "codigo": "2008058",
+  "descricao": "FINALIZADOR PARA CAIXA DE RODAS ECOBLACK 5L",
+  "preco": 45.9
+ },
+ {
+  "codigo": "2008057",
+  "descricao": "FINALIZADOR PARA CAIXA DE RODAS ECOBLACK 1,5L",
+  "preco": 21.9
+ },
+ {
+  "codigo": "2050447",
+  "descricao": "SELANTE PARA PNEUS AEROSSOL - DURAX 400ML",
+  "preco": 42.9
+ },
+ {
+  "codigo": "2050190",
+  "descricao": "LIMPADOR PARA PNEUS E BORRACHAS - DELET 5L",
+  "preco": 97.9
+ },
+ {
+  "codigo": "2050171",
+  "descricao": "LIMPADOR PARA PNEUS E BORRACHAS - DELET 500ML",
+  "preco": 29.9
+ },
+ {
+  "codigo": "2050436",
+  "descricao": "SELANTE PRETEADOR PARA PNEUS E BORRACHAS - DARKER 500ML",
+  "preco": 28.9
+ },
+ {
+  "codigo": "2010027",
+  "descricao": "SELANTE PRETEADOR PARA PNEUS E BORRACHAS - DARKER 1,5L",
+  "preco": 43.9
+ },
+ {
+  "codigo": "2026029",
+  "descricao": "CERA 4 EM 1 - CHERRY WAX 1L ZACS",
+  "preco": 39.9
+ },
+ {
+  "codigo": "2010012",
+  "descricao": "CERA LIQUIDA SPRAY EXPRESS 500ML VINTEX",
+  "preco": 21.9
+ },
+ {
+  "codigo": "2009008",
+  "descricao": "CERA LIQUIDA SPRAY CARNAUBA TOK FINAL 500ML",
+  "preco": 26.9
+ },
+ {
+  "codigo": "2009004",
+  "descricao": "CERA LIMPADORA CARNAUBA PLUS 500ML",
+  "preco": 33.9
+ },
+ {
+  "codigo": "2009002",
+  "descricao": "CERA LIMPADORA CARNAUBA PLUS 3L",
+  "preco": 117.9
+ },
+ {
+  "codigo": "2009006",
+  "descricao": "CERA EM PASTA CARNAUBA HYBRID WAX 240ML",
+  "preco": 67.9
+ },
+ {
+  "codigo": "2011003",
+  "descricao": "CERA LIQUIDA 2 EM 1 CARNAUBA EXPRESS 1,5L",
+  "preco": 86.9
+ },
+ {
+  "codigo": "2026005",
+  "descricao": "CERA LIQUIDA BLEND SPRAY BLACK 500ML",
+  "preco": 49.9
+ },
+ {
+  "codigo": "2026002",
+  "descricao": "CERA LIQUIDA BLEND SPRAY 500ML",
+  "preco": 49.9
+ },
+ {
+  "codigo": "2026001",
+  "descricao": "CERA PROTETORA EM PASTA BLEND PASTE WAX 100ML",
+  "preco": 82.9
+ },
+ {
+  "codigo": "2026028",
+  "descricao": "CERA LIMPADORA BLEND CLEANER WAX 500ML VONIXX",
+  "preco": 61.9
+ },
+ {
+  "codigo": "2050117",
+  "descricao": "LAVA AUTOS DESINCRUSTANTE - V-MOL 5L",
+  "preco": 90.9
+ },
+ {
+  "codigo": "2050115",
+  "descricao": "LAVA AUTOS DESINCRUSTANTE - V-MOL 500ML",
+  "preco": 18.9
+ },
+ {
+  "codigo": "2050116",
+  "descricao": "LAVA AUTOS DESINCRUSTANTE - V-MOL 1,5L",
+  "preco": 36.9
+ },
+ {
+  "codigo": "2011014",
+  "descricao": "LUBRIFICANTE PARA BARRA DESCONTAMINANTE - V-LUB 500ML",
+  "preco": 21.9
+ },
+ {
+  "codigo": "2011069",
+  "descricao": "LAVA AUTOS V-FLOC 500ML",
+  "preco": 24.9
+ },
+ {
+  "codigo": "2011004",
+  "descricao": "LAVA AUTOS V-FLOC 1,5L",
+  "preco": 47.9
+ },
+ {
+  "codigo": "2005228",
+  "descricao": "LIMPADOR DE RODAS E MOTORES - VEXUS 500ML",
+  "preco": 27.9
+ },
+ {
+  "codigo": "2011070",
+  "descricao": "LAVAGEM ECOLOGICA AUTOMOTIVA V-ECO FAST 500ML",
+  "preco": 23.9
+ },
+ {
+  "codigo": "2018010",
+  "descricao": "REMOVEDOR DE PICHE E COLA - STRIKE 500ML",
+  "preco": 56.9
+ },
+ {
+  "codigo": "2008038",
+  "descricao": "DESENGRAXANTE ALCALINO CONCENTRADO - REMOVEX 5L",
+  "preco": 42.9
+ },
+ {
+  "codigo": "2008047",
+  "descricao": "DESENGRAXANTE ALCALINO CONCENTRADO - REMOVEX 1,5L",
+  "preco": 23.9
+ },
+ {
+  "codigo": "2011068",
+  "descricao": "RESTAURADOR DE VIDROS - PRIZM 500ML",
+  "preco": 32.9
+ },
+ {
+  "codigo": "2018021",
+  "descricao": "LAVA MOTOS DESENGRAXANTE MOTO-V 500ML",
+  "preco": 28.9
+ },
+ {
+  "codigo": "2050013",
+  "descricao": "LIMPADOR MULTIFUNCIONAL MOKER 240ML - RAZUX",
+  "preco": 18.9
+ },
+ {
+  "codigo": "2050019",
+  "descricao": "LIMPADOR MULTIFUNCIONAL MOKER 1L - RAZUX",
+  "preco": 49.9
+ },
+ {
+  "codigo": "2010022",
+  "descricao": "LIMPADOR MULTIACAO 500ML",
+  "preco": 19.9
+ },
+ {
+  "codigo": "2008019",
+  "descricao": "LAVA AUTOS 5L",
+  "preco": 38.9
+ },
+ {
+  "codigo": "2010016",
+  "descricao": "LAVA AUTOS 500ML",
+  "preco": 13.9
+ },
+ {
+  "codigo": "2008020",
+  "descricao": "LAVA AUTOS 1,5L",
+  "preco": 22.9
+ },
+ {
+  "codigo": "2011040",
+  "descricao": "DESCONTAMINANTE FERROSO - IZER 500ML",
+  "preco": 35.9
+ },
+ {
+  "codigo": "2011053",
+  "descricao": "DESCONTAMINANTE FERROSO - IZER 3L",
+  "preco": 124.9
+ },
+ {
+  "codigo": "2050464",
+  "descricao": "DESCONTAMINANTE FERROSO - IZER 1,5L",
+  "preco": 73.9
+ },
+ {
+  "codigo": "2011054",
+  "descricao": "MULTILIMPADOR PARA LIMPEZA PESADA - IMPACT 1,5L",
+  "preco": 32.9
+ },
+ {
+  "codigo": "2050178",
+  "descricao": "CLAY BAR PAD 7X12X2.5CM",
+  "preco": 28.9
+ },
+ {
+  "codigo": "2011057",
+  "descricao": "LAVA AUTOS DESCONTAMINANTE - CITRON 1,5L",
+  "preco": 45.9
+ },
+ {
+  "codigo": "2011092",
+  "descricao": "BARRA DESCONTAMINANTE 50G VINTEX",
+  "preco": 16.9
+ },
+ {
+  "codigo": "2008005",
+  "descricao": "DESINCRUSTANTE ACIDO - ALUMAX 5L",
+  "preco": 46.9
+ },
+ {
+  "codigo": "2008006",
+  "descricao": "DESINCRUSTANTE ACIDO - ALUMAX 1,5L",
+  "preco": 25.9
+ },
+ {
+  "codigo": "2050181",
+  "descricao": "POLITRIZ ROTO-ORBITAL 900W 220V ZACS",
+  "preco": 799.9
+ },
+ {
+  "codigo": "2050524",
+  "descricao": "POLITRIZ ROTATIVA 1650W 220V ZACS",
+  "preco": 789.9
+ },
+ {
+  "codigo": "2009033",
+  "descricao": "POLIDOR 4 EM 1 - V40 500ML",
+  "preco": 53.9
+ },
+ {
+  "codigo": "2009036",
+  "descricao": "REVELADOR DE HOLOGRAFIAS - REVELAX 500ML",
+  "preco": 30.9
+ },
+ {
+  "codigo": "2009050",
+  "descricao": "MASSA DE POLIR 590G VINTEX",
+  "preco": 29.9
+ },
+ {
+  "codigo": "2009060",
+  "descricao": "MASSA DE POLIR 1,8KG VINTEX",
+  "preco": 67.9
+ },
+ {
+  "codigo": "2050452",
+  "descricao": "REMOVEDOR DE MARCAS D'AGUA EM VIDROS - FOCUS 240ML",
+  "preco": 43.9
+ },
+ {
+  "codigo": "2050470",
+  "descricao": "POLIDOR E PROTETOR - BLEND ALL IN ONE 240ML",
+  "preco": 55.9
+ },
+ {
+  "codigo": "2008049",
+  "descricao": "LAVA AUTOS V-FLOC 5L",
+  "preco": 118.9
+ },
+ {
+  "codigo": "2010020",
+  "descricao": "LIMPA VIDROS 500ML",
+  "preco": 18.9
+ },
+ {
+  "codigo": "2050434",
+  "descricao": "LIMPA VIDROS PRO 1,5L",
+  "preco": 39.9
+ },
+ {
+  "codigo": "2050517",
+  "descricao": "LAVADORA ALTA PRESSÃO PRO 220V",
+  "preco": 1808.9
+ },
+ {
+  "codigo": "2050515",
+  "descricao": "LAVADORA ALTA PRESSÃO FAST 220V",
+  "preco": 1089.9
+ },
+ {
+  "codigo": "2050437",
+  "descricao": "LIMPADOR DE ESTOFADOS - VERTEX 5L",
+  "preco": 63.9
+ },
+ {
+  "codigo": "2050886",
+  "descricao": "LIMPADOR DE ESTOFADOS - VERTEX 1,5L",
+  "preco": 33.9
+ },
+ {
+  "codigo": "2011000",
+  "descricao": "LIMPADOR BACTERICIDA CONCENTRADO - SINTRA PRO 5L",
+  "preco": 77.9
+ },
+ {
+  "codigo": "2011045",
+  "descricao": "LIMPADOR BACTERICIDA CONCENTRADO - SINTRA PRO 3L",
+  "preco": 56.9
+ },
+ {
+  "codigo": "2011066",
+  "descricao": "LIMPADOR BACTERICIDA CONCENTRADO - SINTRA PRO 1,5L",
+  "preco": 34.9
+ },
+ {
+  "codigo": "2011044",
+  "descricao": "LIMPADOR BACTERICIDA - SINTRA FAST 500ML",
+  "preco": 26.9
+ },
+ {
+  "codigo": "2011051",
+  "descricao": "SANITIZANTE FINALIZADOR 1,5L VONIXX",
+  "preco": 37.9
+ },
+ {
+  "codigo": "2008039",
+  "descricao": "SANITIZANTE CARRO NOVO 1,5L",
+  "preco": 24.9
+ },
+ {
+  "codigo": "2010030",
+  "descricao": "RENOVA PLASTICOS 200G",
+  "preco": 14.9
+ },
+ {
+  "codigo": "2009039",
+  "descricao": "RENOVADOR DE PLASTICOS INTERNOS - INTENSE 500ML",
+  "preco": 32.9
+ },
+ {
+  "codigo": "2009012",
+  "descricao": "LIMPADOR DE COURO - HIGICOURO 500ML",
+  "preco": 24.9
+ },
+ {
+  "codigo": "2009010",
+  "descricao": "HIDRATANTE PARA COURO - HIDRACOURO 500ML",
+  "preco": 36.9
+ },
+ {
+  "codigo": "2011100",
+  "descricao": "LIMPADOR PARA ESTOFADOS - EXTRACTUS SENSITIVE 1,5L",
+  "preco": 39.9
+ },
+ {
+  "codigo": "2011050",
+  "descricao": "LIMPADOR PARA ESTOFADOS - EXTRACTUS 1,5L",
+  "preco": 33.9
+ },
+ {
+  "codigo": "2011047",
+  "descricao": "LIMPADOR BACTERICIDA PARA ESTOFADOS - BACTRAN 1,5L",
+  "preco": 36.9
+ },
+ {
+  "codigo": "2010008",
+  "descricao": "AROMA SPRAY CARRO NOVO 60ML",
+  "preco": 14.9
+ },
+ {
+  "codigo": "2010007",
+  "descricao": "AROMA SPRAY BOM AR 60ML",
+  "preco": 14.9
+ },
+ {
+  "codigo": "2009020",
+  "descricao": "TOALHA MICROFIBRA 40X60CM 350GSM VINTEX",
+  "preco": 18.9
+ },
+ {
+  "codigo": "2005009",
+  "descricao": "TOALHA MICROFIBRA SECAGEM MAXX 50X90 600GSM",
+  "preco": 72.9
+ },
+ {
+  "codigo": "2050538",
+  "descricao": "TOALHA MICROFIBRA SECAGEM 71X90CM 330 ZACS",
+  "preco": 788.9
+ },
+ {
+  "codigo": "2005025",
+  "descricao": "TOALHA MICROFIBRA FELPUDA VONIXX 40X40CM 410GSM",
+  "preco": 19.9
+ },
+ {
+  "codigo": "2050127",
+  "descricao": "TOALHA MICROFIBRA 40X40CM 350GSM ZACS",
+  "preco": 9.9
+ },
+ {
+  "codigo": "2005112",
+  "descricao": "TOALHA SECAGEM VINTEX 40X80CM 350GSM",
+  "preco": 28.9
+ },
+ {
+  "codigo": "2005116",
+  "descricao": "TOALHA SECAGEM ULTRA 70X120 400GSM VONIXX",
+  "preco": 70.9
+ },
+ {
+  "codigo": "2050458",
+  "descricao": "TACO PARA ACABAMENTO EM VIDROS LONA",
+  "preco": 9.9
+ },
+ {
+  "codigo": "2050457",
+  "descricao": "TACO DESCONTAMINAÇÃO PESADA CARPETE",
+  "preco": 9.9
+ },
+ {
+  "codigo": "2005212",
+  "descricao": "SNOW FOAM SILVER ZACS",
+  "preco": 149.9
+ },
+ {
+  "codigo": "2050636",
+  "descricao": "REFIL FILME PLAS MASCARAMENTO FITA CREPE",
+  "preco": 47.9
+ },
+ {
+  "codigo": "2050038",
+  "descricao": "QUANT - PULVERIZADOR DE DILUICAO 500ML",
+  "preco": 15.9
+ },
+ {
+  "codigo": "2050616",
+  "descricao": "PISTOLA PARA LAVADORA DE ALTA PRESSÃO PRO",
+  "preco": 249.9
+ },
+ {
+  "codigo": "2050172",
+  "descricao": "PINCEL DET SUAVE INTERN 14 ZACS",
+  "preco": 9.9
+ },
+ {
+  "codigo": "2050173",
+  "descricao": "PINCEL DET MEDIO EXTERN 14 ZACS",
+  "preco": 9.9
+ },
+ {
+  "codigo": "2005018",
+  "descricao": "KIT 3 PANO MICROFIBRA 40X35 220GSM VINTEX",
+  "preco": 22.9
+ },
+ {
+  "codigo": "2005010",
+  "descricao": "PANO MICROFIBRA VIDROS VONIXX 40X40 260GSM",
+  "preco": 15.9
+ },
+ {
+  "codigo": "2050626",
+  "descricao": "MEDIDOR DE ESPESSURA DE CAMADA ZACS",
+  "preco": 599.9
+ },
+ {
+  "codigo": "2005113",
+  "descricao": "LUVA PRE-POLIMENTO 20X28CM VONIXX",
+  "preco": 28.9
+ },
+ {
+  "codigo": "2009001",
+  "descricao": "LUVA MICROFIBRA VINTEX 90GSM 2 EM 1",
+  "preco": 26.9
+ },
+ {
+  "codigo": "2050143",
+  "descricao": "LUVA MICROFIBRA 25X16CM ZACS",
+  "preco": 16.9
+ },
+ {
+  "codigo": "2050056",
+  "descricao": "JG PINCEIS VINTEX MACIO MEDIO SUP MACIO",
+  "preco": 45.9
+ },
+ {
+  "codigo": "2050634",
+  "descricao": "JG ESCOVA ROTATIVA 4 PCS CERDAS MACIAS",
+  "preco": 69.9
+ },
+ {
+  "codigo": "2005003",
+  "descricao": "JG 3UND PANO MICROFIBRA MULTIUSO RAZUX",
+  "preco": 20.9
+ },
+ {
+  "codigo": "2005065",
+  "descricao": "JG 05 PINCEIS DETALHAMENTO - INTERNO",
+  "preco": 64
+ },
+ {
+  "codigo": "2005064",
+  "descricao": "JG 05 PINCEIS DETALHAMENTO - EXTERNO",
+  "preco": 64
+ },
+ {
+  "codigo": "2050627",
+  "descricao": "FILME PLÁSTICO MASCARAMENTO FITA CREPE",
+  "preco": 53.9
+ },
+ {
+  "codigo": "2005019",
+  "descricao": "ESPONJA MICROFIBRA REMOVE INSETOS 12X9 300GSM",
+  "preco": 19.9
+ },
+ {
+  "codigo": "2011063",
+  "descricao": "ESCOVA PARA LIMPEZA DE CORRENTE DE MOTO",
+  "preco": 24.9
+ },
+ {
+  "codigo": "2050055",
+  "descricao": "ESCOVA PARA LIMPEZA COM CERDAS MEDIAS",
+  "preco": 39.9
+ },
+ {
+  "codigo": "2050054",
+  "descricao": "ESCOVA PARA LIMPEZA COM CERDAS MACIAS",
+  "preco": 39.9
+ },
+ {
+  "codigo": "2011021",
+  "descricao": "ESCOVA LIMPEZA MEDIA CAIXA DE RODAS VONIXX",
+  "preco": 46.9
+ },
+ {
+  "codigo": "2011022",
+  "descricao": "ESCOVA LIMPEZA LONGA CAIXA DE RODAS VONIXX",
+  "preco": 54.9
+ },
+ {
+  "codigo": "2011099",
+  "descricao": "ESCOVA LIMPEZA AROS E RAIOS DE MOTOS",
+  "preco": 34.9
+ },
+ {
+  "codigo": "2005131",
+  "descricao": "BOINA VOXER SUP LUSTRO VERM 5\"",
+  "preco": 49.9
+ },
+ {
+  "codigo": "2005137",
+  "descricao": "BOINA VOXER REFINO LARANJA 5\"",
+  "preco": 49.9
+ },
+ {
+  "codigo": "2005134",
+  "descricao": "BOINA VOXER LUSTRO AZUL CLARO 5\"",
+  "preco": 49.9
+ },
+ {
+  "codigo": "2005149",
+  "descricao": "BOINA VOXER LA COM ESPONJA 5\"",
+  "preco": 66.9
+ },
+ {
+  "codigo": "2005146",
+  "descricao": "BOINA VOXER CORTE PESADO VERDE 5\"",
+  "preco": 64.9
+ },
+ {
+  "codigo": "2005143",
+  "descricao": "BOINA VOXER CORTE MEDIO AZUL 5\"",
+  "preco": 62.9
+ },
+ {
+  "codigo": "2005140",
+  "descricao": "BOINA VOXER CORTE LEVE AMARELA 5\"",
+  "preco": 49.9
+ },
+ {
+  "codigo": "2050536",
+  "descricao": "BOINA LA NAT DUPLA FACE 8\" CORTE ZACS",
+  "preco": 97.9
+ },
+ {
+  "codigo": "2019013",
+  "descricao": "APLICADOR PRODUTOS PNEU VINTEX",
+  "preco": 8.9
+ },
+ {
+  "codigo": "2050180",
+  "descricao": "APLICADOR MICROFIBRA C/ ENCAIXE DE MÃO",
+  "preco": 12.9
+ },
+ {
+  "codigo": "2005001",
+  "descricao": "APLICADOR ESPUMA PCT 2UND",
+  "preco": 9.9
+ },
+ {
+  "codigo": "2050533",
+  "descricao": "APLICADOR DE MICROFIBRA MAXX VONIXX",
+  "preco": 25.9
+ },
+ {
+  "codigo": "2005160",
+  "descricao": "ADAPTADOR NILFISK WAP",
+  "preco": 66.9
+ }
+]

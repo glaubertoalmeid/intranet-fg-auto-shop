@@ -14,14 +14,21 @@ export async function GET(request:Request){
   await requirePermission("relatorios_cmv");
   const config=await getMercadoLivreConfig();
   if(!config.mlUserId)return NextResponse.json({error:"Mercado Livre não conectado."},{status:400});
-  const limit=new URL(request.url).searchParams.get("limit")||"5";
+  const params=new URL(request.url).searchParams;
+  const limit=params.get("limit")||"5";
+  const singleOrderId=params.get("orderId")||"";
 
-  const searchUrl=`/orders/search?seller=${config.mlUserId}&sort=date_desc&limit=${limit}`;
-  const searchResponse=await mercadoLivreFetch(searchUrl);
-  const search=await searchResponse.json() as AnyRecord;
-  if(!searchResponse.ok)return NextResponse.json({error:"ML search falhou",status:searchResponse.status,raw:search},{status:500});
-  const orders=list(search.results).map(record);
-  if(!orders.length)return NextResponse.json({ok:true,count:0,orders:[],rawPaging:search.paging,searchUrl});
+  let orders:AnyRecord[];
+  if(singleOrderId){
+   orders=[{id:singleOrderId}];
+  }else{
+   const searchUrl=`/orders/search?seller=${config.mlUserId}&sort=date_desc&limit=${limit}`;
+   const searchResponse=await mercadoLivreFetch(searchUrl);
+   const search=await searchResponse.json() as AnyRecord;
+   if(!searchResponse.ok)return NextResponse.json({error:"ML search falhou",status:searchResponse.status,raw:search},{status:500});
+   orders=list(search.results).map(record);
+   if(!orders.length)return NextResponse.json({ok:true,count:0,orders:[],rawPaging:search.paging,searchUrl});
+  }
 
   const details=await Promise.all(orders.map(async o=>{
    const orderId=String(o.id);

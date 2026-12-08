@@ -138,7 +138,6 @@ export default function Intranet() {
         <a className="nav-item marketplace-link" href="https://seller.shopee.com.br/" target="_blank" rel="noopener noreferrer" title="Central Shopee"><span className="market-badge shopee">S</span><span className="nav-label">Central Shopee</span></a>
         <a className="nav-item marketplace-link" href="https://www.bling.com.br/inicio" target="_blank" rel="noopener noreferrer" title="ERP Bling"><span className="market-badge bling">B</span><span className="nav-label">ERP Bling</span></a>
         <a className="nav-item marketplace-link" href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer" title="WhatsApp Web"><span className="market-badge whatsapp">W</span><span className="nav-label">WhatsApp Web</span></a>
-        <a className="nav-item marketplace-link" href="https://app.joddaia.com.br/dashboard" target="_blank" rel="noopener noreferrer" title="Jodda IA"><span className="market-badge jodda">J</span><span className="nav-label">Jodda IA</span></a>
         </>}
         {can("bancos")&&<>
         <a className="nav-item marketplace-link bank-link-first" href="https://banco.bradesco/html/corporate/net-empresa/index.shtm" target="_blank" rel="noopener noreferrer" title="Bradesco Empresa"><span className="market-badge bradesco">B</span><span className="nav-label">Bradesco Empresa</span></a>

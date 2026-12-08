@@ -29,7 +29,9 @@ cfg.compatibility_flags = [...new Set(cfg.compatibility_flags)];
 // Sincronização automática do CMV + fila de publicação + catálogo/estoque (ver
 // worker/index.ts's scheduled()) — cinco crons escalonados pra cada um cair numa
 // invocação própria do Worker (teto de 50 sub-requisições por invocação; rodar
-// mais de um junto estouraria o limite).
+// mais de um junto estouraria o limite). Conta no plano gratuito do Workers só permite 5
+// cron triggers — a sincronização do índice da FG Busca Inteligente (lib/fg-search-index.ts)
+// roda manualmente por enquanto (POST /api/admin/fg-search-sync), não por cron.
 cfg.triggers = { crons: ["*/15 * * * *", "5-59/15 * * * *", "10-59/15 * * * *", "12-59/15 * * * *", "17,47 * * * *"] };
 writeFileSync(path, JSON.stringify(cfg, null, 2));
 console.log(`[deploy] D1=${databaseName} R2=${bucketName || "(nenhum ainda)"}`);

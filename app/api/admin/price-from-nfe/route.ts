@@ -85,7 +85,7 @@ export async function POST(request:Request){
    const nome=text(body.nome).toLowerCase();
    if(nome.length<3)return NextResponse.json({error:"Informe o nome (ou parte) do fornecedor."},{status:400});
    const desde=/^\d{4}-\d{2}-\d{2}$/.test(text(body.desde))?text(body.desde):"2025-01-01";
-   const hoje=new Date().toISOString().slice(0,10);
+   const hoje=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Fortaleza"}).format(new Date());
    const notes:AnyRecord[]=[];
    for(let pagina=1;pagina<=5;pagina++){
     const rows=list((await blingApi(`/nfe?tipo=0&dataEmissaoInicial=${desde}%2000:00:00&dataEmissaoFinal=${hoje}%2023:59:59&limite=100&pagina=${pagina}`)).data).map(record);

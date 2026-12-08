@@ -8,6 +8,7 @@ type OrdersTotals={revenue:number;commission:number;freight_cost:number;other_fe
 type Filters={channels:string[];brands:string[];categories:string[];sellers:string[]};
 type Report={products:Product[];items:Item[];totals:{revenue:number;cmv:number;profit:number;margin:number};ordersTotals:OrdersTotals;filters:Filters};
 type MarginConfig={channel:string;tax_rate:number;margin_min:number;margin_ideal:number;active:boolean};
+type Dre={receitaBruta:number;impostosVendas:number;receitaLiquida:number;cmv:number;lucroBruto:number;comissaoFrete:number;despesasOperacionais:number;resultadoOperacional:number;receitasFinanceiras:number;despesasFinanceiras:number;resultadoFinanceiro:number;resultadoAntesNaoOp:number;receitasNaoOperacionais:number;despesasNaoOperacionais:number;resultadoNaoOperacional:number;resultadoAntesImpostoLucro:number;impostosSobreLucro:number;lucroLiquido:number;margemLiquida:number;categorias:{linha:string;categoria:string;total:number}[];semCategoria:{count:number;total:number};foraDre:number;totalLancamentosDespesas:number};
 const money=(v:number)=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(v);
 const pct=(v:number)=>`${(v||0).toFixed(1).replace(".",",")}%`;
 
@@ -26,11 +27,15 @@ function ChannelTag({channel}:{channel:string}){
 }
 
 export default function CmvReportView({isMaster}:{isMaster:boolean}){
- const today=new Date().toISOString().slice(0,10),monthAgo=new Date(Date.now()-31*86400000).toISOString().slice(0,10);
+ // toISOString() sempre converte pra UTC — de madrugada (horário de Brasília/Fortaleza)
+ // isso já emplaca o dia seguinte lá, enquanto aqui (UTC-3) ainda é o dia anterior.
+ // en-CA formata como AAAA-MM-DD, igual o <input type="date"> espera.
+ const today=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Fortaleza"}).format(new Date());
  const [status,setStatus]=useState<Status|null>(null),[settings,setSettings]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[report,setReport]=useState<Report|null>(null);
- const [from,setFrom]=useState(monthAgo),[to,setTo]=useState(today),[channel,setChannel]=useState(""),[brand,setBrand]=useState(""),[category,setCategory]=useState(""),[seller,setSeller]=useState(""),[product,setProduct]=useState(""),[orderRef,setOrderRef]=useState("");
- const [view,setView]=useState<"produtos"|"pedidos">("pedidos");
+ const [from,setFrom]=useState(today),[to,setTo]=useState(today),[channel,setChannel]=useState(""),[brand,setBrand]=useState(""),[category,setCategory]=useState(""),[seller,setSeller]=useState(""),[product,setProduct]=useState(""),[orderRef,setOrderRef]=useState("");
+ const [view,setView]=useState<"produtos"|"pedidos"|"dre">("pedidos");
  const [margins,setMargins]=useState<MarginConfig[]>([]),[marginsOpen,setMarginsOpen]=useState(false),[marginBusy,setMarginBusy]=useState(false),[marginError,setMarginError]=useState("");
+ const [dre,setDre]=useState<Dre|null>(null);
 
  async function loadStatus(){const s=await fetch("/api/marketplaces/bling/settings");if(s.ok)setStatus(await s.json())}
  async function loadReport(overrides:Partial<{channel:string;brand:string;category:string;seller:string;product:string;orderRef:string}>={}){
@@ -45,8 +50,18 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
   const r=await fetch(`/api/marketplaces/bling/cmv?${params}`);if(r.ok)setReport(await r.json());
  }
  async function loadMargins(){const r=await fetch("/api/marketplaces/bling/cmv-margin-config");if(r.ok)setMargins((await r.json()).configs||[])}
+ async function loadDre(){const r=await fetch(`/api/marketplaces/bling/dre?from=${from}&to=${to}`);if(r.ok)setDre(await r.json())}
  useEffect(()=>{loadStatus();loadReport();loadMargins()},[]); // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{loadReport()},[channel,brand,category,seller]); // eslint-disable-line react-hooks/exhaustive-deps
+ // DRE de um dia só não serve de muito — na primeira vez que a aba abre (período ainda no
+ // padrão "hoje" das outras abas, sem o usuário ter mexido), troca pro mês vigente até hoje.
+ // Se o usuário já tiver ajustado o período, não mexe mais.
+ useEffect(()=>{
+  if(view!=="dre")return;
+  if(from===today&&to===today){setFrom(`${today.slice(0,7)}-01`);return}
+  loadDre();
+ },[view]); // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{if(view==="dre")loadDre()},[from]); // eslint-disable-line react-hooks/exhaustive-deps
 
  // "Colar rápido": cola um número de pedido ou SKU no campo e a busca já dispara,
  // sem precisar sair do campo (Tab/blur) pra aplicar o filtro.
@@ -153,24 +168,47 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
  async function backfillCost(){
   setBusy(true);setError("");setNotice("Recalculando custo de kits e produtos zerados…");
   try{
-   let updated=0,truncated=true,rounds=0;
+   let updated=0,fromPurchaseHistory=0,truncated=true,rounds=0;
    const failed:{productId:string;error:string}[]=[];
    while(truncated&&rounds<25){
     rounds++;
     const r=await fetch("/api/marketplaces/bling/cmv-cost-backfill",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({from,to})});
     const d=await r.json();
     if(!r.ok)throw new Error(d.error||"Não foi possível recalcular os custos.");
-    updated+=d.updated;if(d.failed?.length)failed.push(...d.failed);
+    updated+=d.updated;fromPurchaseHistory+=d.fromPurchaseHistory||0;if(d.failed?.length)failed.push(...d.failed);
     truncated=Boolean(d.truncated);
     if(!d.pending){truncated=false;break}
     setNotice(`Recalculando custos… ${updated} produto(s) concluído(s) até agora${truncated?" · continuando…":""}`);
    }
    await loadReport();
-   setNotice(`${updated} produto(s) com custo recalculado.${failed.length?` ${failed.length} não puderam ser recalculados.`:""}`);
+   setNotice(`${updated} produto(s) com custo recalculado${fromPurchaseHistory?` (${fromPurchaseHistory} pelo histórico de compras)`:""}.${failed.length?` ${failed.length} não puderam ser recalculados — provavelmente nunca foram comprados no Bling.`:""}`);
   }catch(e){setNotice("");setError(e instanceof Error?e.message:"Não foi possível recalcular os custos.")}
   finally{setBusy(false)}
  }
- async function applyPeriod(){await loadReport()}
+ /** Sincroniza as despesas (contas a pagar) do Bling pra montar o DRE — categoria/grupo DRE
+  *  só vêm no detalhe de cada lançamento, não na listagem, por isso fica num botão/tabela
+  *  própria (bling_expenses) em vez de buscar ao vivo toda vez que a aba DRE abre. */
+ async function syncDreExpenses(){
+  setBusy(true);setError("");setNotice("Sincronizando despesas (contas a pagar) do Bling…");
+  try{
+   let updated=0,truncated=true,rounds=0;
+   const failed:{id:string;error:string}[]=[];
+   while(truncated&&rounds<25){
+    rounds++;
+    const r=await fetch("/api/marketplaces/bling/dre-sync",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({from,to})});
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.error||"Não foi possível sincronizar as despesas.");
+    updated+=d.updated;if(d.failed?.length)failed.push(...d.failed);
+    truncated=Boolean(d.truncated);
+    if(!d.pending){truncated=false;break}
+    setNotice(`Sincronizando despesas… ${updated} concluída(s) até agora${truncated?" · continuando…":""}`);
+   }
+   if(view==="dre")await loadDre();
+   setNotice(`${updated} despesa(s) sincronizada(s).${failed.length?` ${failed.length} não puderam ser sincronizadas.`:""}`);
+  }catch(e){setNotice("");setError(e instanceof Error?e.message:"Não foi possível sincronizar as despesas.")}
+  finally{setBusy(false)}
+ }
+ async function applyPeriod(){await loadReport();if(view==="dre")await loadDre()}
  async function exportExcel(){
   const XLSX=await import("xlsx");
   const rows=products.map(p=>({"Produto":p.product_name,"SKU":p.sku,"Quantidade":p.quantity,"Faturamento":p.revenue,"CMV":p.cmv,"Lucro bruto":p.profit,"Margem %":Number(p.margin.toFixed(1)),"Markup":p.markup?Number(p.markup.toFixed(2)):"",'Custo estimado':p.costEstimated?"Sim":"Não"}));
@@ -202,7 +240,7 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
  const totals=report?.totals||{revenue:0,cmv:0,profit:0,margin:0},products=report?.products||[],filters=report?.filters||{channels:[],brands:[],categories:[],sellers:[]};
  const items=report?.items||[],ordersTotals=report?.ordersTotals||{revenue:0,commission:0,freight_cost:0,other_fees:0,tax:0,netPayout:0,result:0,orderCount:0,ticketMedio:0,margin:0};
  const pendingShopee=items.some(o=>o.feesPending);
- return <div className="cmv-area"><header className="cmv-head"><div><p className="eyebrow">GESTÃO DE RENTABILIDADE</p><h1>CMV e margem</h1><p>Vendas, custos, comissão, frete e resultado líquido por item, integrados ao Bling e às APIs de marketplace.</p></div><div className="head-actions">{isMaster&&<button className="secondary" onClick={()=>setSettings(true)}>⚙ Configurar Bling</button>}{isMaster&&<button className="secondary" onClick={()=>setMarginsOpen(true)}>% Margem de contribuição</button>}<button className="secondary" disabled={busy} onClick={backfillCost} title="Recalcula o custo de kits e produtos que ficaram zerados (soma dos componentes)">{busy?"…":"↻ Custos de kits"}</button><button className="secondary" disabled={busy} onClick={backfillFees} title="Completa comissão/frete dos pedidos que foram sincronizados antes dessas colunas existirem">{busy?"…":"↻ Taxas antigas"}</button><button className="secondary" disabled={busy} onClick={syncShopeeFees} title="Completa comissão/frete dos pedidos Shopee direto na API deles (o Bling não forma esse dado pra Shopee) e detecta cancelamento">{busy?"…":"↻ Taxas Shopee"}</button><button className="secondary" disabled={busy} onClick={checkMlStatus} title="Confere status real no Mercado Livre — o Bling não reflete cancelamento feito do lado do ML">{busy?"…":"↻ Status Mercado Livre"}</button><button className="primary" disabled={!status?.configured||busy} onClick={status?.connected?sync:connect}>{status?.connected?(busy?"Sincronizando…":"↻ Sincronizar vendas"):"Conectar ao Bling"}</button></div></header>
+ return <div className="cmv-area"><header className="cmv-head"><div><p className="eyebrow">GESTÃO DE RENTABILIDADE</p><h1>CMV e margem</h1><p>Vendas, custos, comissão, frete e resultado líquido por item, integrados ao Bling e às APIs de marketplace.</p></div><div className="head-actions">{isMaster&&<button className="secondary" onClick={()=>setSettings(true)}>⚙ Configurar Bling</button>}{isMaster&&<button className="secondary" onClick={()=>setMarginsOpen(true)}>% Margem de contribuição</button>}<button className="secondary" disabled={busy} onClick={backfillCost} title="Recalcula o custo de kits e produtos que ficaram zerados (soma dos componentes)">{busy?"…":"↻ Custos de kits"}</button><button className="secondary" disabled={busy} onClick={backfillFees} title="Completa comissão/frete dos pedidos que foram sincronizados antes dessas colunas existirem">{busy?"…":"↻ Taxas antigas"}</button><button className="secondary" disabled={busy} onClick={syncShopeeFees} title="Completa comissão/frete dos pedidos Shopee direto na API deles (o Bling não forma esse dado pra Shopee) e detecta cancelamento">{busy?"…":"↻ Taxas Shopee"}</button><button className="secondary" disabled={busy} onClick={checkMlStatus} title="Confere status real no Mercado Livre — o Bling não reflete cancelamento feito do lado do ML">{busy?"…":"↻ Status Mercado Livre"}</button><button className="secondary" disabled={busy} onClick={syncDreExpenses} title="Sincroniza as despesas (contas a pagar) do Bling, com categoria já resolvida, pra montar o DRE">{busy?"…":"↻ Despesas (DRE)"}</button><button className="primary" disabled={!status?.configured||busy} onClick={status?.connected?sync:connect}>{status?.connected?(busy?"Sincronizando…":"↻ Sincronizar vendas"):"Conectar ao Bling"}</button></div></header>
  <section className={status?.connected?"bling-banner connected":"bling-banner"}><span>{status?.connected?"✓":"B"}</span><div><strong>{status?.connected?"Bling conectado":"Conecte o Bling para gerar o relatório"}</strong><p>{status?.connected?"A integração está autorizada. A próxima sincronização importará vendas, produtos e custos.":"Use o aplicativo Bling com acesso de leitura a Produtos e Pedidos de venda."}</p></div>{status?.connected&&<small>Conexão ativa</small>}</section>
  {error&&<div className="form-error cmv-error">{error}</div>}{notice&&<div className="connection-success cmv-error"><strong>{busy?"↻ ":"✓ "}{notice}</strong></div>}
  <section className="cmv-filters panel">
@@ -216,17 +254,44 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
   <label>Vendedor<select value={seller} onChange={e=>setSeller(e.target.value)}><option value="">Todos os vendedores</option>{filters.sellers.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
   <button className="secondary" onClick={applyPeriod}>Aplicar período</button>
  </section>
- <div className="purchasing-tabs"><button className={view==="pedidos"?"tab active":"tab"} onClick={()=>setView("pedidos")}>Análise de pedidos</button><button className={view==="produtos"?"tab active":"tab"} onClick={()=>setView("produtos")}>Por produto</button></div>
+ <div className="purchasing-tabs"><button className={view==="pedidos"?"tab active":"tab"} onClick={()=>setView("pedidos")}>Análise de pedidos</button><button className={view==="produtos"?"tab active":"tab"} onClick={()=>setView("produtos")}>Por produto</button><button className={view==="dre"?"tab active":"tab"} onClick={()=>setView("dre")}>DRE</button></div>
 
  {view==="pedidos"?<>
   <section className="cmv-kpis">{[["FATURAMENTO TOTAL",ordersTotals.revenue,"money"],["TOTAL DE PEDIDOS",ordersTotals.orderCount,"int"],["TICKET MÉDIO",ordersTotals.ticketMedio,"money"],["REPASSE LÍQUIDO",ordersTotals.netPayout,"money"],["RESULTADO",ordersTotals.result,"money"],["MARGEM",ordersTotals.margin,"pct"]].map(([label,value,kind])=><article className="panel" key={String(label)}><span>{label}</span><strong>{kind==="pct"?pct(Number(value)):kind==="int"?Number(value):money(Number(value))}</strong></article>)}</section>
   {pendingShopee&&<div className="form-error cmv-error">Há itens Shopee sem comissão/frete ainda — clique em "↻ Taxas Shopee" para completar (o Bling não traz esse dado pra Shopee, só pro Mercado Livre).</div>}
   <section className="panel cmv-table"><div className="table-head"><strong>Comissão, frete, imposto e repasse por item vendido</strong><span> · Shopee, Mercado Livre e Loja física</span></div><div className="cmv-columns items-columns"><span>Produto / SKU</span><span>Pedido</span><span>Canal</span><span>Qtd.</span><span>Total</span><span>Custo</span><span>Comissão</span><span>Frete</span><span>Desconto</span><span>Imposto</span><span>Repasse</span><span>Resultado</span></div>{items.length?<div>{items.map(o=><div className="cmv-columns items-columns dark-cells" key={`${o.sale_id}-${o.item_id}`}><span><strong>{o.product_name}</strong><small>{o.sku||"Sem SKU"}</small></span><span><strong>{o.channel_order_ref&&o.channel_order_ref!=="-"?o.channel_order_ref:o.sale_id}</strong><small>{o.sale_date}</small></span><span><ChannelTag channel={o.channel}/>{o.feesPending&&<small className="cmv-pending"> · taxa pendente</small>}</span><span>{o.quantity}</span><span>{money(o.revenue)}</span><span>{money(o.cost)}</span><span>{money(o.commission)}</span><span>{money(o.freight)}</span><span>{money(o.discount)}</span><span>{money(o.tax)}</span><span>{money(o.netPayout)}</span><span><strong>{money(o.result)}</strong><small className={`margin-pill ${o.marginStatus}`}>{pct(o.margin)}</small></span></div>)}</div>:<div className="cmv-empty"><span>▥</span><strong>{status?.connected?"Pronto para a primeira sincronização":"Nenhuma venda carregada"}</strong><p>{status?.connected?"Clique em Sincronizar vendas para importar os dados do Bling.":"Configure e autorize o Bling para calcular CMV e margem."}</p></div>}</section>
- </>:<>
+ </>:view==="produtos"?<>
   <section className="cmv-kpis">{[["FATURAMENTO LÍQUIDO",totals.revenue],["CMV",totals.cmv],["LUCRO BRUTO",totals.profit],["MARGEM",totals.margin]].map(([label,value],i)=><article className="panel" key={String(label)}><span>{label}</span><strong>{i===3?pct(Number(value)):money(Number(value))}</strong><small>{i===0?"vendas − descontos − devoluções":i===1?"quantidade × custo histórico":i===2?"faturamento líquido − CMV":"lucro bruto ÷ faturamento líquido"}</small></article>)}</section>
   <section className="panel cmv-table"><div className="table-head"><div><strong>Rentabilidade por produto</strong><span> · custo histórico priorizado</span></div><button className="secondary" disabled={!products.length} onClick={exportExcel}>⇩ Exportar Excel</button></div><div className="cmv-columns"><span>Produto / SKU</span><span>Qtd.</span><span>Faturamento</span><span>CMV</span><span>Lucro bruto</span><span>Margem</span><span>Markup</span></div>{products.length?<div>{products.map(p=><div className="cmv-columns dark-cells" key={`${p.product_id}-${p.sku}`}><span><strong>{p.product_name}</strong><small>{p.sku||"Sem SKU"}{p.costEstimated?" · custo atual/estimado":""}</small></span><span>{p.quantity}</span><span>{money(p.revenue)}</span><span>{money(p.cmv)}</span><span>{money(p.profit)}</span><span>{p.margin.toFixed(1).replace(".",",")}%</span><span>{p.markup?p.markup.toFixed(2).replace(".",","):"—"}</span></div>)}</div>:<div className="cmv-empty"><span>▥</span><strong>{status?.connected?"Pronto para a primeira sincronização":"Nenhuma venda carregada"}</strong><p>{status?.connected?"Clique em Sincronizar vendas para importar os dados do Bling.":"Configure e autorize o Bling para calcular CMV e margem."}</p></div>}</section>
+ </>:<>
+  {!dre?<div className="cmv-empty"><span>▥</span><strong>Carregando DRE…</strong><p>Se for a primeira vez, clique em "↻ Despesas (DRE)" pra sincronizar as contas a pagar do Bling.</p></div>:<>
+  <section className="cmv-kpis">{[["RECEITA BRUTA",dre.receitaBruta,"money"],["LUCRO BRUTO",dre.lucroBruto,"money"],["LUCRO LÍQUIDO",dre.lucroLiquido,"money"],["MARGEM LÍQUIDA",dre.margemLiquida,"pct"]].map(([label,value,kind])=><article className="panel" key={String(label)}><span>{label}</span><strong>{kind==="pct"?pct(Number(value)):money(Number(value))}</strong></article>)}</section>
+  <section className="panel" style={{padding:20}}>
+   <div className="table-head" style={{padding:"0 0 14px",minHeight:"auto",border:0}}><div><strong>Demonstração do Resultado do Exercício</strong><span> · {from} a {to} · receita/CMV do relatório de CMV, despesas das contas a pagar do Bling</span></div></div>
+   <div className="wizard-summary-lines">
+    <div><span>Receita Bruta de Vendas</span><b>{money(dre.receitaBruta)}</b></div>
+    <div><span>(−) Impostos sobre vendas (estimado, % configurado por canal)</span><b>{money(dre.impostosVendas)}</b></div>
+    <div className="base"><span>= Receita Líquida</span><b>{money(dre.receitaLiquida)}</b></div>
+    <div><span>(−) CMV — Custo das Mercadorias Vendidas</span><b>{money(dre.cmv)}</b></div>
+    <div className="base"><span>= Lucro Bruto</span><b>{money(dre.lucroBruto)}</b></div>
+    <div><span>(−) Comissões e fretes de marketplace</span><b>{money(dre.comissaoFrete)}</b></div>
+    <div><span>(−) Despesas operacionais (comercial + administrativa + pessoal, Bling)</span><b>{money(dre.despesasOperacionais)}</b></div>
+    <div className="base"><span>= Resultado Operacional</span><b>{money(dre.resultadoOperacional)}</b></div>
+    <div><span>(+) Receitas financeiras</span><b>{money(dre.receitasFinanceiras)}</b></div>
+    <div><span>(−) Despesas financeiras</span><b>{money(dre.despesasFinanceiras)}</b></div>
+    <div className="base"><span>= Resultado antes de itens não operacionais</span><b>{money(dre.resultadoAntesNaoOp)}</b></div>
+    <div><span>(+) Receitas não operacionais</span><b>{money(dre.receitasNaoOperacionais)}</b></div>
+    <div><span>(−) Despesas não operacionais</span><b>{money(dre.despesasNaoOperacionais)}</b></div>
+    <div className="base"><span>= Resultado antes do IR/CSLL</span><b>{money(dre.resultadoAntesImpostoLucro)}</b></div>
+    <div><span>(−) Impostos sobre o lucro (IR/CSLL)</span><b>{money(dre.impostosSobreLucro)}</b></div>
+    <div className="base"><span>= LUCRO LÍQUIDO</span><b>{money(dre.lucroLiquido)}</b></div>
+   </div>
+  </section>
+  {(dre.semCategoria.count>0||dre.foraDre>0)&&<div className="cost-note"><strong>Avisos de qualidade do dado</strong><p>{dre.semCategoria.count>0&&`${dre.semCategoria.count} lançamento(s) sem categoria no Bling, somando ${money(dre.semCategoria.total)}, não entraram em nenhuma linha acima — categorize-os no Bling e clique em "↻ Despesas (DRE)" de novo. `}{dre.foraDre>0&&`${money(dre.foraDre)} em lançamentos de compra de mercadoria/empréstimo/transferência ficaram de fora de propósito — são movimentação de caixa, não despesa.`}</p></div>}
+  {dre.categorias.length>0&&<section className="panel cmv-table"><div className="table-head"><strong>Despesas por categoria</strong><span> · {dre.totalLancamentosDespesas} lançamento(s) sincronizados no período</span></div><div className="cmv-columns" style={{gridTemplateColumns:"2fr 1fr",minWidth:"auto"}}><span>Categoria</span><span>Total</span></div><div>{dre.categorias.map(c=><div className="cmv-columns dark-cells" style={{gridTemplateColumns:"2fr 1fr",minWidth:"auto"}} key={c.linha+c.categoria}><span>{c.categoria}</span><span>{money(c.total)}</span></div>)}</div></section>}
+  </>}
  </>}
- <div className="cost-note"><strong>Como o custo será tratado</strong><p>O relatório usará primeiro o custo registrado na época da venda. Quando ele não existir, usará o custo atual do produto como estimativa e exibirá um alerta na linha.</p></div>
+ <div className="cost-note"><strong>Como o custo será tratado</strong><p>O relatório usará primeiro o custo registrado na época da venda. Quando ele não existir, usará o custo atual do produto (ou, pra kits, a soma dos componentes) como estimativa. Se o produto nunca teve custo cadastrado no Bling, "Recalcular custos" também busca o preço da última compra no histórico de notas de entrada. Continua zerado só quem nunca foi comprado no Bling.</p></div>
  {settings&&<div className="modal-wrap"><div className="modal"><div className="modal-head"><h2>Configurar aplicativo Bling</h2><button onClick={()=>setSettings(false)}>×</button></div><div className="import-note"><strong>URL de redirecionamento</strong><code>{status?.callbackUrl||`${location.origin}/api/marketplaces/bling/callback`}</code><p>Cadastre esta URL exatamente igual no aplicativo criado no Bling.</p></div><form onSubmit={save}><label>Client ID<input name="clientId" required autoComplete="off" defaultValue={status?.clientId||""}/></label><label>Client Secret<input name="clientSecret" type="password" required autoComplete="new-password"/></label>{error&&<div className="form-error">{error}</div>}<div className="modal-actions"><button type="button" className="secondary" onClick={()=>setSettings(false)}>Cancelar</button><button className="primary" disabled={busy}>{busy?"Salvando…":"Salvar com segurança"}</button></div></form></div></div>}
  {marginsOpen&&<div className="modal-wrap" onMouseDown={e=>{if(e.target===e.currentTarget)setMarginsOpen(false)}}><div className="modal margin-modal"><div className="modal-head"><h2>Margem de contribuição por canal</h2><button onClick={()=>setMarginsOpen(false)}>×</button></div>
   <div className="import-note"><strong>Por que configurar o imposto aqui</strong><p>Nem o Bling nem as APIs da Shopee/Mercado Livre trazem a alíquota de imposto da venda — defina abaixo o % que sai do faturamento em cada canal, além da margem mínima (alerta vermelho) e ideal (verde) usadas para colorir o resultado por item.</p></div>

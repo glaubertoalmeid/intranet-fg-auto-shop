@@ -136,7 +136,10 @@ function RadarTab({onOpenNecessidade}:{onOpenNecessidade:()=>void}){
  *  Puramente informativa — sem pedido de compra formal, a compra em si é feita fora
  *  do app. */
 function SuggestionsTab(){
- const today=new Date().toISOString().slice(0,10),monthAgo=new Date(Date.now()-29*86400000).toISOString().slice(0,10);
+ // toISOString() converte pra UTC — de madrugada (horário de Fortaleza) já emplacava o dia
+ // seguinte aqui enquanto lá ainda era o anterior (mesmo bug corrigido no CmvReportView).
+ const fortalezaDate=(d:Date)=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Fortaleza"}).format(d);
+ const today=fortalezaDate(new Date()),monthAgo=fortalezaDate(new Date(Date.now()-29*86400000));
  const [from,setFrom]=useState(monthAgo),[to,setTo]=useState(today);
  const [suggestions,setSuggestions]=useState<Suggestion[]>([]),[loading,setLoading]=useState(true);
  async function load(){setLoading(true);const r=await fetch(`/api/purchasing/suggestions?from=${from}&to=${to}`);if(r.ok)setSuggestions((await r.json()).suggestions);setLoading(false)}

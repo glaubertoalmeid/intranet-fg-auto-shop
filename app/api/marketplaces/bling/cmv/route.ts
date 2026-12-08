@@ -97,10 +97,19 @@ async function saleRows(saleId:string,summary:AnyRecord,cache:Map<string,CostInf
  // Comissão/frete de marketplace vêm no nível do PEDIDO, não por item — o Bling forma
  // esses valores de forma confiável pro Mercado Livre, mas não pra Shopee (vem zerado lá;
  // ver sync específico da Shopee que casa por channel_order_ref/numeroLoja e sobrescreve).
- const taxas=record(detail.taxas),commission=num(taxas.taxaComissao),freightCost=num(taxas.custoFrete),otherFees=num(record(detail.desconto).valor)+num(detail.outrasDespesas),channelOrderRef=text(detail.numeroLoja);
+ // numeroLoja só vem preenchido pra pedido vindo de canal externo (Mercado Livre, Shopee —
+ // aí sim é o id real do pedido na plataforma). Pra Loja PDV (venda direta/frente de caixa)
+ // vem vazio — nesse caso o "número do pedido" que o usuário reconhece é o campo "numero"
+ // do próprio Bling (ex. "11148"), não o id interno numérico (saleId), que nunca aparece em
+ // lugar nenhum da tela do Bling e confundiu a conferência manual contra o pedido real.
+ const taxas=record(detail.taxas),commission=num(taxas.taxaComissao),freightCost=num(taxas.custoFrete),otherFees=num(record(detail.desconto).valor)+num(detail.outrasDespesas),channelOrderRef=text(detail.numeroLoja)||text(detail.numero);
  const rows:CmvSaleRow[]=[];
  for(let index=0;index<items.length;index++){
-  const item=items[index],product=record(item.produto),productId=text(product.id),quantity=num(item.quantidade),unitPrice=num(item.valor||item.preco||item.valorUnitario),discount=num(item.desconto),revenue=Math.max(0,quantity*unitPrice-discount);
+  // item.valor já vem LÍQUIDO do desconto por item (confirmado com pedido real: preço de
+  // lista 42,90, desconto 10 → valor 38,61 = 42,90×0,9 — ou seja "10" é 10%, não R$10, e já
+  // está embutido no valor). Subtrair item.desconto de novo aqui descontava em dobro — "Total"
+  // ficava R$10,00 menor que o "Preço total" real da linha no Bling.
+  const item=items[index],product=record(item.produto),productId=text(product.id),quantity=num(item.quantidade),unitPrice=num(item.valor||item.preco||item.valorUnitario),revenue=quantity*unitPrice;
   let cost=num(item.valorCusto||item.custo);let brand="",category="";const estimated=cost<=0;
   if(productId&&estimated){const info=await costLookup(productId,cache,budget);cost=info.cost;brand=info.brand;category=info.category}
   rows.push({sale_id:saleId,item_id:text(item.id||index),product_id:productId,sku:text(item.codigo||product.codigo),product_name:text(item.descricao||product.nome),quantity,revenue,cost,cost_estimated:estimated,sale_date:saleDate,channel,seller,brand,category,customer_name:customerName,commission,freight_cost:freightCost,other_fees:otherFees,channel_order_ref:channelOrderRef});
@@ -238,12 +247,19 @@ export async function GET(request:Request){
    const totalRevenue=orderRevenue.get(row.sale_id)||0,share=totalRevenue?num(row.revenue)/totalRevenue:0;
    const commission=num(row.commission)*share,freight=num(row.freight_cost)*share,discount=num(row.other_fees)*share;
    const cfg=marginFor(row.channel),tax=num(row.revenue)*(num(cfg.tax_rate)/100);
-   const cmv=num(row.quantity)*num(row.cost),netPayout=num(row.revenue)-commission-freight-discount-tax,result=netPayout-cmv;
+   // "Repasse" precisa bater exatamente com o valor que o Mercado Livre/Shopee realmente
+   // depositam (pra servir de conferência contra a tela deles) — o imposto não é descontado
+   // por nenhuma das duas plataformas, é uma obrigação própria do vendedor, então só entra
+   // no cálculo de "Resultado" (lucro real), nunca no "Repasse".
+   const cmv=num(row.quantity)*num(row.cost),netPayout=num(row.revenue)-commission-freight-discount,result=netPayout-tax-cmv;
    const margin=row.revenue?result/row.revenue*100:0;
    const marginStatus:"critical"|"warning"|"good"=margin<num(cfg.margin_min)?"critical":margin<num(cfg.margin_ideal)?"warning":"good";
    const feesPending=commission===0&&freight===0&&/shopee/i.test(row.channel);
    return {sale_id:row.sale_id,item_id:row.item_id,channel_order_ref:row.channel_order_ref,sale_date:row.sale_date,channel:row.channel,product_name:row.product_name,sku:row.sku,quantity:row.quantity,revenue:num(row.revenue),cost:cmv,commission,freight,discount,tax,netPayout,result,margin,marginStatus,feesPending};
-  }).sort((a,b)=>b.sale_date.localeCompare(a.sale_date));
+  // Ordena por data e, dentro do mesmo dia, mantém os itens de um mesmo pedido juntos
+  // (sale_id) em vez de intercalar com itens de outro pedido só porque caíram na mesma
+  // data — e dentro do pedido preserva a ordem original dos itens (item_id).
+  }).sort((a,b)=>b.sale_date.localeCompare(a.sale_date)||a.sale_id.localeCompare(b.sale_id)||a.item_id.localeCompare(b.item_id));
 
   const ordersTotals=items.reduce((a,o)=>({revenue:a.revenue+o.revenue,commission:a.commission+o.commission,freight_cost:a.freight_cost+o.freight,other_fees:a.other_fees+o.discount,tax:a.tax+o.tax,netPayout:a.netPayout+o.netPayout,result:a.result+o.result}),{revenue:0,commission:0,freight_cost:0,other_fees:0,tax:0,netPayout:0,result:0});
   const orderCount=new Set(rows.map(r=>r.sale_id)).size;

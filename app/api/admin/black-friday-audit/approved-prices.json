@@ -1,0 +1,1226 @@
+[
+ {
+  "sku": "00000612",
+  "desc": "PANO LIMPA VIDROS 40X40 300GSM - PANO MAGICO AKORA",
+  "estoque": 84,
+  "custo": 9.49,
+  "atual": 14.24,
+  "black": 12.0
+ },
+ {
+  "sku": "1040014",
+  "desc": "GLAZY ANTI-FOG 500ML",
+  "estoque": 65,
+  "custo": 26.56,
+  "atual": 41.16,
+  "black": 32.9
+ },
+ {
+  "sku": "00002917",
+  "desc": "TOALHA SECAGEM 50X80 500GSM - PANO MAGICO PURPLE AKORA",
+  "estoque": 59,
+  "custo": 26.95,
+  "atual": 39.9,
+  "black": 34.9
+ },
+ {
+  "sku": "2005059",
+  "desc": "TOALHA MICROFIBRA 40X40 600GSM VONIXX",
+  "estoque": 56,
+  "custo": 17.22,
+  "atual": 25.9,
+  "black": 21.52
+ },
+ {
+  "sku": "2005001",
+  "desc": "APLICADOR ESPUMA VONIXX PCT 2UND",
+  "estoque": 53,
+  "custo": 3.17,
+  "atual": 9.9,
+  "black": 3.96
+ },
+ {
+  "sku": "2051030",
+  "desc": "TOALHA MICROFIBRA 40X60 350 GSM ZACS",
+  "estoque": 43,
+  "custo": 6.74,
+  "atual": 11.99,
+  "black": 8.43
+ },
+ {
+  "sku": "2005065",
+  "desc": "JG 05 PINCEIS DETALHAMENTO - INTERNO",
+  "estoque": 42,
+  "custo": 42.82,
+  "atual": 64.23,
+  "black": 53.5
+ },
+ {
+  "sku": "2050022",
+  "desc": "TYRANT 240ML",
+  "estoque": 41,
+  "custo": 16.55,
+  "atual": 26.5,
+  "black": 20.69
+ },
+ {
+  "sku": "DBT011",
+  "desc": "TOALHA DE MICROFIBRA - DB TOWEL - 400 GSM 40X60CM AZUL",
+  "estoque": 40,
+  "custo": 17.11,
+  "atual": 23.01,
+  "black": 21.39
+ },
+ {
+  "sku": "PL00335",
+  "desc": "ESPUMA LIMPADORA DE AR CONDICIONADO IONS DE PRATA 300ML AEROSSOL AR DA TERRA",
+  "estoque": 36,
+  "custo": 22.72,
+  "atual": 34.07,
+  "black": 28.4
+ },
+ {
+  "sku": "PL00060",
+  "desc": "ESPUMA LIMPADORA DE AR CONDICIONADO CITRUS 300ML AEROSSOL AR DA TERRA",
+  "estoque": 36,
+  "custo": 20.79,
+  "atual": 31.18,
+  "black": 25.99
+ },
+ {
+  "sku": "DBQI000",
+  "desc": "LAVA AUTO NEUTRO 500ML - SNOW MANY",
+  "estoque": 35,
+  "custo": 16.56,
+  "atual": 24.9,
+  "black": 20.7
+ },
+ {
+  "sku": "2050132",
+  "desc": "AROMA FINE LEATHER",
+  "estoque": 30,
+  "custo": 7.82,
+  "atual": 14,
+  "black": 9.9
+ },
+ {
+  "sku": "2051019",
+  "desc": "HYDROX PRO 500ML",
+  "estoque": 29,
+  "custo": 65.83,
+  "atual": 91.41,
+  "black": 75.7
+ },
+ {
+  "sku": "2050055",
+  "desc": "ESCOVA PARA LIMPEZA COM CERDAS MEDIAS",
+  "estoque": 28,
+  "custo": 26.18,
+  "atual": 35.35,
+  "black": 32.73
+ },
+ {
+  "sku": "2019013",
+  "desc": "APLICADOR PRODUTOS PNEU VINTEX",
+  "estoque": 28,
+  "custo": 5.09,
+  "atual": 15.95,
+  "black": 6.36
+ },
+ {
+  "sku": "2050138",
+  "desc": "AROMA COLD BLACK",
+  "estoque": 28,
+  "custo": 7.82,
+  "atual": 14,
+  "black": 9.9
+ },
+ {
+  "sku": "DBQIA160",
+  "desc": "VERNIZ PARA MOTOR 400 ML - BLACK BOOST SPRAY",
+  "estoque": 27,
+  "custo": 28.1,
+  "atual": 40,
+  "black": 36.0
+ },
+ {
+  "sku": "DHCI004",
+  "desc": "LIMPADOR PARA BORRACHAS 500ML - D-RET (GATILHO FOAM)",
+  "estoque": 27,
+  "custo": 17.7,
+  "atual": 28.9,
+  "black": 22.12
+ },
+ {
+  "sku": "0000000425",
+  "desc": "ESCOVA PARA LIMPEZA DE PNEUS NITRO",
+  "estoque": 27,
+  "custo": 10.6,
+  "atual": 19.99,
+  "black": 13.25
+ },
+ {
+  "sku": "2050141",
+  "desc": "AROMA HOT COFFEE",
+  "estoque": 25,
+  "custo": 7.82,
+  "atual": 14,
+  "black": 9.9
+ },
+ {
+  "sku": "2011044",
+  "desc": "SINTRA FAST 500ML",
+  "estoque": 24,
+  "custo": 15.89,
+  "atual": 26.5,
+  "black": 19.86
+ },
+ {
+  "sku": "PL00344-1",
+  "desc": "LIMPADOR DESINCRUSTANTE AR-CONDICIONADO 1L AR DA TERRA",
+  "estoque": 24,
+  "custo": 19.13,
+  "atual": 28.7,
+  "black": 23.91
+ },
+ {
+  "sku": "DBQI001",
+  "desc": "LAVA AUTO PRE LAVAGEM 500ML - HYPO FLOAT",
+  "estoque": 22,
+  "custo": 13.49,
+  "atual": 18.2,
+  "black": 16.86
+ },
+ {
+  "sku": "DBQI012",
+  "desc": "REVITALIZADOR DE PLASTICO 500ML - REBOOT",
+  "estoque": 22,
+  "custo": 38.4,
+  "atual": 57.6,
+  "black": 48.0
+ },
+ {
+  "sku": "DHCI018",
+  "desc": "LAVA AUTO DESINCRUSTANTE 1,5L - D-MOL",
+  "estoque": 22,
+  "custo": 29.96,
+  "atual": 44.94,
+  "black": 37.45
+ },
+ {
+  "sku": "DBQI002",
+  "desc": "LIMPADOR MULTIUSO PRONTO USO 500ML - SOFT PIG (GATILHO FOAM)",
+  "estoque": 21,
+  "custo": 16.51,
+  "atual": 24.77,
+  "black": 20.64
+ },
+ {
+  "sku": "0752013972",
+  "desc": "ESCOVA LIMPEZA ESTOFADOS AGRESSIVA 120MMM M14 FURADEIRA E POLITRIZ PRETA",
+  "estoque": 20,
+  "custo": 25.04,
+  "atual": 39.9,
+  "black": 31.3
+ },
+ {
+  "sku": "2010008",
+  "desc": "AROMINHA SPRAY CARRO NOVO 60ML",
+  "estoque": 19,
+  "custo": 10.31,
+  "atual": 14.5,
+  "black": 12.89
+ },
+ {
+  "sku": "2005064",
+  "desc": "JG 05 PINCEIS DETALHAMENTO - EXTERNO",
+  "estoque": 19,
+  "custo": 42.82,
+  "atual": 64.23,
+  "black": 53.52
+ },
+ {
+  "sku": "2009015",
+  "desc": "RESTAURAX 500ML",
+  "estoque": 19,
+  "custo": 32.59,
+  "atual": 56.65,
+  "black": 40.74
+ },
+ {
+  "sku": "2011068",
+  "desc": "PRIZM 500 ML",
+  "estoque": 19,
+  "custo": 45.08,
+  "atual": 32,
+  "black": 27.9
+ },
+ {
+  "sku": "DHCI008",
+  "desc": "LAVA AUTO DESINCRUSTANTE 500ML - D-MOL",
+  "estoque": 18,
+  "custo": 13.87,
+  "atual": 19.9,
+  "black": 17.34
+ },
+ {
+  "sku": "0752013970",
+  "desc": "ESCOVA LIMPEZA ESTOFADOS AGRESSIVA 120MMM M14 FURADEIRA E POLITRIZ BRANCA",
+  "estoque": 17,
+  "custo": 25.04,
+  "atual": 39.9,
+  "black": 31.3
+ },
+ {
+  "sku": "0701992900",
+  "desc": "SPRAYER VITON GOLDEN SUPER RESISTENTE A QUIMICOS - SGT9929",
+  "estoque": 17,
+  "custo": 38.13,
+  "atual": 65.74,
+  "black": 47.66
+ },
+ {
+  "sku": "2050133",
+  "desc": "AROMA  APPLE AND CINNAMON",
+  "estoque": 17,
+  "custo": 7.82,
+  "atual": 14,
+  "black": 9.9
+ },
+ {
+  "sku": "0701992400",
+  "desc": "SNOW PUMP 3 EM 1 - SGT9924",
+  "estoque": 17,
+  "custo": 45.96,
+  "atual": 71.24,
+  "black": 57.45
+ },
+ {
+  "sku": "DHCI011",
+  "desc": "LIMPEZA PESADA ALCALINO 1,5L - D-OFF",
+  "estoque": 17,
+  "custo": 22.97,
+  "atual": 34.46,
+  "black": 28.71
+ },
+ {
+  "sku": "2005261",
+  "desc": "ESCOVA LIMPEZA DE COURO",
+  "estoque": 16,
+  "custo": 18.75,
+  "atual": 28.13,
+  "black": 23.44
+ },
+ {
+  "sku": "2050876",
+  "desc": "ESCOVA LIMPEZA CINTO DE SEGURANCA ZACS",
+  "estoque": 16,
+  "custo": 11.2,
+  "atual": 19.04,
+  "black": 14.0
+ },
+ {
+  "sku": "PL00372",
+  "desc": "LIMPADOR HIGIENIZADOR - REFRICLEAN 500ML AR DA TERRA",
+  "estoque": 16,
+  "custo": 16.87,
+  "atual": 25.31,
+  "black": 21.09
+ },
+ {
+  "sku": "0701992405",
+  "desc": "SNOW CHANTILLY MANUAL  VENETO",
+  "estoque": 16,
+  "custo": 45.96,
+  "atual": 71.24,
+  "black": 57.45
+ },
+ {
+  "sku": "DBQI150",
+  "desc": "LAVA AUTO NEUTRO 1,5L - SNOW MANY",
+  "estoque": 16,
+  "custo": 32.75,
+  "atual": 49.12,
+  "black": 40.94
+ },
+ {
+  "sku": "2011050",
+  "desc": "EXTRACTUS 1,5L",
+  "estoque": 15,
+  "custo": 21.9,
+  "atual": 32.9,
+  "black": 27.38
+ },
+ {
+  "sku": "2008057",
+  "desc": "ECOBLACK 1,5L",
+  "estoque": 15,
+  "custo": 11.76,
+  "atual": 19.9,
+  "black": 14.7
+ },
+ {
+  "sku": "2050455",
+  "desc": "RENOVA PLASTICOS 500ML",
+  "estoque": 15,
+  "custo": 16.41,
+  "atual": 24.5,
+  "black": 20.51
+ },
+ {
+  "sku": "2051022",
+  "desc": "TRYON  240ML",
+  "estoque": 15,
+  "custo": 18.84,
+  "atual": 30,
+  "black": 23.55
+ },
+ {
+  "sku": "DBT001",
+  "desc": "TOALHA DE MICROFIBRA - DB TOWEL - 350 GSM 40X40CM AZUL",
+  "estoque": 15,
+  "custo": 15.34,
+  "atual": 23.01,
+  "black": 19.18
+ },
+ {
+  "sku": "DBT040",
+  "desc": "TOALHA DE MICROFIBRA - DB TOWEL GLASS - 320 GSM 40X40CM CINZA",
+  "estoque": 15,
+  "custo": 15.92,
+  "atual": 23.01,
+  "black": 19.9
+ },
+ {
+  "sku": "2018007",
+  "desc": "V-PLASTIC 20ML",
+  "estoque": 14,
+  "custo": 38.37,
+  "atual": 57.9,
+  "black": 47.96
+ },
+ {
+  "sku": "PL00344-5",
+  "desc": "LIMPADOR DESINCRUSTANTE AR-CONDICIONADO 5L AR DA TERRA",
+  "estoque": 14,
+  "custo": 59.21,
+  "atual": 88.82,
+  "black": 74.01
+ },
+ {
+  "sku": "2050875",
+  "desc": "ESCOVA PARA FURO DE RODAS GRANDE VINTEX",
+  "estoque": 14,
+  "custo": 21.06,
+  "atual": 33.5,
+  "black": 26.32
+ },
+ {
+  "sku": "0764990001",
+  "desc": "BICO PONTEIRA EXTRATORA UNIVERSAL COM ADAPTADOR 32 A 38MM SGT",
+  "estoque": 14,
+  "custo": 12.47,
+  "atual": 20.58,
+  "black": 15.59
+ },
+ {
+  "sku": "2009012",
+  "desc": "HIGICOURO 500ML",
+  "estoque": 13,
+  "custo": 16.4,
+  "atual": 22.79,
+  "black": 20.5
+ },
+ {
+  "sku": "2010026",
+  "desc": "PNEU PRETINHO 500ML",
+  "estoque": 13,
+  "custo": 9.7,
+  "atual": 14.54,
+  "black": 12.12
+ },
+ {
+  "sku": "2010022",
+  "desc": "LIMPADOR MULTIACAO 500ML",
+  "estoque": 13,
+  "custo": 11.17,
+  "atual": 17.3,
+  "black": 13.96
+ },
+ {
+  "sku": "2011100",
+  "desc": "EXTRACTUS SENSITIVE 1,5L",
+  "estoque": 13,
+  "custo": 22.98,
+  "atual": 35.6,
+  "black": 28.73
+ },
+ {
+  "sku": "DHCI051",
+  "desc": "LIMPEZA PESADA ALCALINO 5L - D-OFF",
+  "estoque": 13,
+  "custo": 45.92,
+  "atual": 66.7,
+  "black": 57.4
+ },
+ {
+  "sku": "2009010",
+  "desc": "HIDRACOURO 500ML",
+  "estoque": 12,
+  "custo": 23.73,
+  "atual": 35.6,
+  "black": 29.66
+ },
+ {
+  "sku": "2010016",
+  "desc": "LAVA AUTOS 500ML",
+  "estoque": 12,
+  "custo": 9.05,
+  "atual": 13.65,
+  "black": 11.31
+ },
+ {
+  "sku": "2009050",
+  "desc": "MASSA DE POLIR 590G VINTEX",
+  "estoque": 12,
+  "custo": 14.26,
+  "atual": 25.5,
+  "black": 17.82
+ },
+ {
+  "sku": "2011090",
+  "desc": "GLIZZ 500ML",
+  "estoque": 12,
+  "custo": 27.39,
+  "atual": 57.6,
+  "black": 34.24
+ },
+ {
+  "sku": "2051018",
+  "desc": "HYDROX FAST 500ML",
+  "estoque": 12,
+  "custo": 23.11,
+  "atual": 32.85,
+  "black": 29.9
+ },
+ {
+  "sku": "2050624",
+  "desc": "LIMPA VIDROS RETRATIL",
+  "estoque": 12,
+  "custo": 34.51,
+  "atual": 55.22,
+  "black": 43.14
+ },
+ {
+  "sku": "PL00384",
+  "desc": "FLUIDO LIMPEZA AR-CONDICIONADO - AIR FLUSH 900 ML",
+  "estoque": 12,
+  "custo": 44.05,
+  "atual": 66.07,
+  "black": 55.06
+ },
+ {
+  "sku": "DBQI004",
+  "desc": "LIMPA VIDRO 500MLS - SHARK GLASS (GATILHO SPRAY)",
+  "estoque": 12,
+  "custo": 16.85,
+  "atual": 25.27,
+  "black": 21.06
+ },
+ {
+  "sku": "2011093",
+  "desc": "BARRA DESCONTAMINANTE 100G VINTEX",
+  "estoque": 12,
+  "custo": 17.12,
+  "atual": 29,
+  "black": 21.4
+ },
+ {
+  "sku": "DBQI005",
+  "desc": "REMOVEDOR DE CHUVA ACIDA 500ML - LADY BUG",
+  "estoque": 12,
+  "custo": 22.6,
+  "atual": 33.9,
+  "black": 28.25
+ },
+ {
+  "sku": "DBQI011",
+  "desc": "CONDICIONADOR DE COURO 500ML - SMOOTH LEATHER",
+  "estoque": 12,
+  "custo": 29.07,
+  "atual": 43.6,
+  "black": 36.34
+ },
+ {
+  "sku": "DPS018",
+  "desc": "CERA HIBRIDA 70G - DWAX",
+  "estoque": 12,
+  "custo": 45.49,
+  "atual": 68.23,
+  "black": 56.86
+ },
+ {
+  "sku": "DPS001",
+  "desc": "D COMPOUND - COMPOSTO POLIDOR AGRESSIVO (450GR)",
+  "estoque": 12,
+  "custo": 61.46,
+  "atual": 86.8,
+  "black": 76.83
+ },
+ {
+  "sku": "DPS002",
+  "desc": "D POLISH - COMPOSTO POLIDOR (450GR)",
+  "estoque": 12,
+  "custo": 61.46,
+  "atual": 86.8,
+  "black": 76.83
+ },
+ {
+  "sku": "261",
+  "desc": "REVITALIZADOR DE PNEUS - RUBBER 500ML NITRO",
+  "estoque": 12,
+  "custo": 24.82,
+  "atual": 37.23,
+  "black": 31.02
+ },
+ {
+  "sku": "0000000278",
+  "desc": "LIMPADOR PARA PNEUS E BORRACHAS - REVOKE 500 ML NITRO",
+  "estoque": 12,
+  "custo": 15.69,
+  "atual": 23.54,
+  "black": 19.61
+ },
+ {
+  "sku": "776",
+  "desc": "CRISTALIZADOR DE VIDROS - HYDRO GLASS 500 ML NITRO",
+  "estoque": 12,
+  "custo": 27.8,
+  "atual": 41.7,
+  "black": 34.75
+ },
+ {
+  "sku": "2011040",
+  "desc": "IZER 500ML",
+  "estoque": 11,
+  "custo": 22.51,
+  "atual": 33.76,
+  "black": 28.14
+ },
+ {
+  "sku": "2018021",
+  "desc": "MOTO-V LAVA MOTOS 500ML",
+  "estoque": 11,
+  "custo": 16.78,
+  "atual": 27.35,
+  "black": 20.98
+ },
+ {
+  "sku": "PL00502",
+  "desc": "LIMPA AR CONDICIONADO GRANADA - LAVANDA",
+  "estoque": 11,
+  "custo": 19.88,
+  "atual": 25.9,
+  "black": 24.85
+ },
+ {
+  "sku": "DBQI151",
+  "desc": "LAVA AUTO PRE LAVAGEM 1,5L - HYPO FLOAT",
+  "estoque": 11,
+  "custo": 26.85,
+  "atual": 40.27,
+  "black": 33.56
+ },
+ {
+  "sku": "DBQI014",
+  "desc": "MULTILIMPADOR ACIDO PRONTO USO 500ML - SOFT OXXY (GATILHO FOAM)",
+  "estoque": 11,
+  "custo": 17.06,
+  "atual": 25.59,
+  "black": 21.32
+ },
+ {
+  "sku": "DBQI007",
+  "desc": "DESCONTAMINANTE FERROSO 500ML - IRON SKUNK (GATILHO SPRAY)",
+  "estoque": 11,
+  "custo": 27.61,
+  "atual": 39.2,
+  "black": 34.51
+ },
+ {
+  "sku": "DBQI009",
+  "desc": "REVITALIZADOR PARA PNEUS COM BRILHO INTENSO 500ML - GOOD SHINE",
+  "estoque": 11,
+  "custo": 50.39,
+  "atual": 65.5,
+  "black": 62.99
+ },
+ {
+  "sku": "DPS015",
+  "desc": "QUICK DETAILER 500ML - QUICKD (GATILHO SPRAY)",
+  "estoque": 11,
+  "custo": 43.03,
+  "atual": 59.99,
+  "black": 53.79
+ },
+ {
+  "sku": "DHCI019",
+  "desc": "LIMPEZA PESADA ACIDO 1,5L - D-ACID",
+  "estoque": 11,
+  "custo": 32.42,
+  "atual": 48.63,
+  "black": 40.53
+ },
+ {
+  "sku": "DHCI014",
+  "desc": "LIMPADOR PARA BORRACHAS 1,5L - D-RET",
+  "estoque": 11,
+  "custo": 28.36,
+  "atual": 43.99,
+  "black": 35.45
+ },
+ {
+  "sku": "2050433",
+  "desc": "REZET 500ML ZACS",
+  "estoque": 11,
+  "custo": 14.72,
+  "atual": 23.9,
+  "black": 18.4
+ },
+ {
+  "sku": "2005068",
+  "desc": "JG 04 PINCEL DE ESPUMA DETALHAMENTO VONIXX",
+  "estoque": 11,
+  "custo": 8.9,
+  "atual": 13.35,
+  "black": 11.12
+ },
+ {
+  "sku": "0000000290",
+  "desc": "LAVA AUTOS DESINCRUSTANTE - LAMAX 500ML NITRO",
+  "estoque": 11,
+  "custo": 10.02,
+  "atual": 15.03,
+  "black": 12.52
+ },
+ {
+  "sku": "2050446",
+  "desc": "RESTAURAX AEROSSOL 400ML",
+  "estoque": 10,
+  "custo": 29.22,
+  "atual": 41.09,
+  "black": 34.9
+ },
+ {
+  "sku": "0000000241",
+  "desc": "SANITIZANTE BOM AR 200ML NITRO",
+  "estoque": 10,
+  "custo": 11.17,
+  "atual": 17.9,
+  "black": 13.96
+ },
+ {
+  "sku": "1702994300",
+  "desc": "SPRAYER 360 GRAUS RESISTENTE A QUIMICOS 1L - SGT9943",
+  "estoque": 10,
+  "custo": 54.15,
+  "atual": 81.22,
+  "black": 67.69
+ },
+ {
+  "sku": "DBQI008",
+  "desc": "CONDICIONADOR DE PLASTICOS 500ML - TURTLE SHELL",
+  "estoque": 10,
+  "custo": 26.88,
+  "atual": 40.32,
+  "black": 33.6
+ },
+ {
+  "sku": "DPS019",
+  "desc": "KIT PPF (4 CONCHAS \"10X10CM\" + 2 TIRAS 1,5M) - D-FEND",
+  "estoque": 10,
+  "custo": 62.42,
+  "atual": 93.63,
+  "black": 78.03
+ },
+ {
+  "sku": "DBQI006",
+  "desc": "REMOVEDOR DE PICHE E COLA 500ML - GOODZILLA (GATILHO SPRAY)",
+  "estoque": 10,
+  "custo": 41.22,
+  "atual": 57.9,
+  "black": 51.52
+ },
+ {
+  "sku": "2050452",
+  "desc": "FOCUS 240ML",
+  "estoque": 9,
+  "custo": 29.22,
+  "atual": 43.83,
+  "black": 36.52
+ },
+ {
+  "sku": "2026029",
+  "desc": "CHERRY WAX 1L ZACS",
+  "estoque": 9,
+  "custo": 24.25,
+  "atual": 39.9,
+  "black": 30.31
+ },
+ {
+  "sku": "2050437",
+  "desc": "VERTEX 5L",
+  "estoque": 9,
+  "custo": 42.38,
+  "atual": 59.34,
+  "black": 52.98
+ },
+ {
+  "sku": "2050468",
+  "desc": "INTENSE 240ML",
+  "estoque": 9,
+  "custo": 14.58,
+  "atual": 21.9,
+  "black": 18.23
+ },
+ {
+  "sku": "2051021",
+  "desc": "HYDROX PRO 240ML",
+  "estoque": 9,
+  "custo": 40.81,
+  "atual": 57,
+  "black": 47.9
+ },
+ {
+  "sku": "2050447",
+  "desc": "DURAX AEROSSOL 400ML",
+  "estoque": 9,
+  "custo": 28.61,
+  "atual": 42,
+  "black": 33.5
+ },
+ {
+  "sku": "PW-C04",
+  "desc": "LAVADORA ALTA PRESSAO PW-C04 220V",
+  "estoque": 9,
+  "custo": 449.5,
+  "atual": 629.3,
+  "black": 561.88
+ },
+ {
+  "sku": "PL00501",
+  "desc": "LIMPA AR CONDICIONADO GRANADA - CITRUS",
+  "estoque": 9,
+  "custo": 19.88,
+  "atual": 25.9,
+  "black": 24.85
+ },
+ {
+  "sku": "DBQI013",
+  "desc": "CERA HIBRIDA LIQUIDA 500ML-DWAX (GATILHO SPRAY)",
+  "estoque": 9,
+  "custo": 29.24,
+  "atual": 44.9,
+  "black": 36.55
+ },
+ {
+  "sku": "2050476",
+  "desc": "RAIZY 500ML ZACS",
+  "estoque": 9,
+  "custo": 12.81,
+  "atual": 21,
+  "black": 16.01
+ },
+ {
+  "sku": "2050431",
+  "desc": "SUPER CERA 500ML",
+  "estoque": 9,
+  "custo": 17.12,
+  "atual": 29,
+  "black": 21.4
+ },
+ {
+  "sku": "2011104",
+  "desc": "REFLECT 500ML - ZACS",
+  "estoque": 9,
+  "custo": 24.43,
+  "atual": 39.9,
+  "black": 30.54
+ },
+ {
+  "sku": "2011057",
+  "desc": "CITRON 1,5L",
+  "estoque": 8,
+  "custo": 24.75,
+  "atual": 45.9,
+  "black": 30.94
+ },
+ {
+  "sku": "2050448",
+  "desc": "OPTY 240ML",
+  "estoque": 8,
+  "custo": 76.8,
+  "atual": 115.2,
+  "black": 96.0
+ },
+ {
+  "sku": "2050616",
+  "desc": "PISTOLA P/ LAVADORA DE ALTA PRESSAO PRO",
+  "estoque": 8,
+  "custo": 126.39,
+  "atual": 249.9,
+  "black": 157.99
+ },
+ {
+  "sku": "2050180",
+  "desc": "APLICADOR MICROFIBRA C/ ENCAIXE DE MÃO",
+  "estoque": 8,
+  "custo": 8.26,
+  "atual": 12.39,
+  "black": 10.32
+ },
+ {
+  "sku": "2011009",
+  "desc": "IMPACT 5L",
+  "estoque": 8,
+  "custo": 42.64,
+  "atual": 68.23,
+  "black": 53.3
+ },
+ {
+  "sku": "1040016",
+  "desc": "ACIDUS PRO 1,5L",
+  "estoque": 8,
+  "custo": 32.26,
+  "atual": 48.4,
+  "black": 40.32
+ },
+ {
+  "sku": "0701992800",
+  "desc": "SPRAYER MULTIUSO RESISTENTE A ACIDOS E ALCALINOS - SGT9928",
+  "estoque": 8,
+  "custo": 34.07,
+  "atual": 51.1,
+  "black": 42.59
+ },
+ {
+  "sku": "2050479",
+  "desc": "ZYON 500ML ZACS",
+  "estoque": 8,
+  "custo": 13.82,
+  "atual": 22.1,
+  "black": 17.27
+ },
+ {
+  "sku": "1040005",
+  "desc": "V80 SELANTE SINTETICO 240ML",
+  "estoque": 8,
+  "custo": 24,
+  "atual": 39,
+  "black": 30.0
+ },
+ {
+  "sku": "2002040001",
+  "desc": "ESCOVA LIMPEZA PARA CAIXA DE RODAS - VENETO",
+  "estoque": 8,
+  "custo": 35.14,
+  "atual": 52.71,
+  "black": 43.92
+ },
+ {
+  "sku": "DPS016",
+  "desc": "POLIDOR DE METAL 150G - METALD",
+  "estoque": 8,
+  "custo": 32.58,
+  "atual": 46.2,
+  "black": 40.72
+ },
+ {
+  "sku": "2011047",
+  "desc": "BACTRAN 1,5L",
+  "estoque": 7,
+  "custo": 23.73,
+  "atual": 35.9,
+  "black": 29.66
+ },
+ {
+  "sku": "2026027",
+  "desc": "MAKKER 500ML",
+  "estoque": 7,
+  "custo": 27.44,
+  "atual": 43.83,
+  "black": 34.3
+ },
+ {
+  "sku": "2011003",
+  "desc": "CARNAUBA EXPRESS ULTRA 1,5L",
+  "estoque": 7,
+  "custo": 57.28,
+  "atual": 86,
+  "black": 71.6
+ },
+ {
+  "sku": "2009060",
+  "desc": "MASSA DE POLIR 1,8KG  VINTEX",
+  "estoque": 7,
+  "custo": 38.89,
+  "atual": 63.96,
+  "black": 48.61
+ },
+ {
+  "sku": "2050441",
+  "desc": "FLEXUS 500ML",
+  "estoque": 7,
+  "custo": 26.77,
+  "atual": 39.25,
+  "black": 28.99
+ },
+ {
+  "sku": "2050481",
+  "desc": "MINUX 1L ZACS",
+  "estoque": 7,
+  "custo": 13.48,
+  "atual": 22,
+  "black": 16.85
+ },
+ {
+  "sku": "DBQI500",
+  "desc": "LAVA AUTO NEUTRO 5L - SNOW MANY",
+  "estoque": 7,
+  "custo": 82.52,
+  "atual": 120.35,
+  "black": 103.15
+ },
+ {
+  "sku": "2011065",
+  "desc": "LAMINA DE SECAGEM EM SILICONE",
+  "estoque": 7,
+  "custo": 31.63,
+  "atual": 53.9,
+  "black": 39.54
+ },
+ {
+  "sku": "DHCI059",
+  "desc": "LIMPEZA PESADA ACIDA 5L - D-ACID",
+  "estoque": 7,
+  "custo": 72.19,
+  "atual": 102.2,
+  "black": 90.24
+ },
+ {
+  "sku": "2018002",
+  "desc": "V-LIGHT 20 ML",
+  "estoque": 6,
+  "custo": 39.46,
+  "atual": 63.03,
+  "black": 49.33
+ },
+ {
+  "sku": "DHCI017",
+  "desc": "FINALIZADOR 1,5L - SANI PRIME",
+  "estoque": 6,
+  "custo": 17.7,
+  "atual": 26.55,
+  "black": 22.12
+ },
+ {
+  "sku": "DBQI156",
+  "desc": "REMOVEDOR DE PICHE E COLA 1,5L - GOODZILLA",
+  "estoque": 6,
+  "custo": 92.59,
+  "atual": 130.2,
+  "black": 115.74
+ },
+ {
+  "sku": "DBQI155",
+  "desc": "REMOVEDOR DE CHUVA ACIDA 1,5L - LADY BUG",
+  "estoque": 6,
+  "custo": 51.71,
+  "atual": 77.57,
+  "black": 64.64
+ },
+ {
+  "sku": "DBQI154",
+  "desc": "LIMPA VIDRO 1,5L - SHARK GLASS",
+  "estoque": 6,
+  "custo": 29.24,
+  "atual": 43.87,
+  "black": 36.55
+ },
+ {
+  "sku": "DBQI158",
+  "desc": "CONDICIONADOR DE PLASTICOS 1,5L - TURTLE SHELL",
+  "estoque": 6,
+  "custo": 61.59,
+  "atual": 92.39,
+  "black": 76.99
+ },
+ {
+  "sku": "2023003",
+  "desc": "NATIVE SPRAY WAX 500ML",
+  "estoque": 5,
+  "custo": 30.45,
+  "atual": 43.9,
+  "black": 38.06
+ },
+ {
+  "sku": "2050532",
+  "desc": "ESCOVA  LIMPEZA VIDRO 11,5X5,5CM VONIXX",
+  "estoque": 5,
+  "custo": 23.62,
+  "atual": 35.5,
+  "black": 29.53
+ },
+ {
+  "sku": "2009057",
+  "desc": "PRIZM 1,5L",
+  "estoque": 5,
+  "custo": 45.08,
+  "atual": 67.62,
+  "black": 56.35
+ },
+ {
+  "sku": "0752013639",
+  "desc": "DISCO VELCRADO 6 C FUROS",
+  "estoque": 5,
+  "custo": 24.02,
+  "atual": 33.62,
+  "black": 30.02
+ },
+ {
+  "sku": "0752013642",
+  "desc": "DISCO VELCRADO 5 C FUROS",
+  "estoque": 5,
+  "custo": 20.21,
+  "atual": 29.9,
+  "black": 25.26
+ },
+ {
+  "sku": "2009055",
+  "desc": "RESTAURAX 1,5L",
+  "estoque": 5,
+  "custo": 89.61,
+  "atual": 124.35,
+  "black": 103.9
+ },
+ {
+  "sku": "2026001",
+  "desc": "BLEND PASTE WAX 100ML",
+  "estoque": 5,
+  "custo": 51.49,
+  "atual": 92.9,
+  "black": 64.36
+ },
+ {
+  "sku": "DBQI152",
+  "desc": "LIMPADOR MULTIUSO CONCENTRADO 1,5L - POWER PIG",
+  "estoque": 5,
+  "custo": 26.06,
+  "atual": 39.09,
+  "black": 32.57
+ },
+ {
+  "sku": "DBQI160",
+  "desc": "VERNIZ PARA MOTOR 1,5L - BLACK BOOST",
+  "estoque": 5,
+  "custo": 64.46,
+  "atual": 91,
+  "black": 80.57
+ },
+ {
+  "sku": "2018022",
+  "desc": "MOTO-V LAVA MOTOS 1,5L",
+  "estoque": 4,
+  "custo": 41.42,
+  "atual": 62.13,
+  "black": 51.78
+ },
+ {
+  "sku": "2008012",
+  "desc": "SANITIZANTE BOM AR 5L",
+  "estoque": 4,
+  "custo": 35.63,
+  "atual": 57.01,
+  "black": 44.54
+ },
+ {
+  "sku": "0701031103",
+  "desc": "LIXADEIRA ORBITAL 6 COM ASPIRACAO",
+  "estoque": 4,
+  "custo": 100,
+  "atual": 249.9,
+  "black": 125.0
+ },
+ {
+  "sku": "2011005",
+  "desc": "VERNIZ DE MOTOR 1,5L",
+  "estoque": 4,
+  "custo": 55.5,
+  "atual": 89.9,
+  "black": 69.38
+ },
+ {
+  "sku": "2005116",
+  "desc": "TOALHA MICROFIBRA SECAGEM ULTRA 70X120 400GSM VONIXX",
+  "estoque": 4,
+  "custo": 46.66,
+  "atual": 69.99,
+  "black": 59.9
+ },
+ {
+  "sku": "2009009",
+  "desc": "CARNAUBA HYBRID WAX 120ML",
+  "estoque": 4,
+  "custo": 26.17,
+  "atual": 39.25,
+  "black": 32.71
+ },
+ {
+  "sku": "0701301121",
+  "desc": "PISTOLA DE PINTURA 1.4 HVPL GRAVIDADE 600ML - SGT3011A",
+  "estoque": 4,
+  "custo": 87.34,
+  "atual": 129.9,
+  "black": 109.18
+ },
+ {
+  "sku": "2050488",
+  "desc": "MITTUS 1L ZACS",
+  "estoque": 4,
+  "custo": 24.97,
+  "atual": 38.9,
+  "black": 31.21
+ },
+ {
+  "sku": "2018006",
+  "desc": "V-PAINT 20ML",
+  "estoque": 4,
+  "custo": 48.63,
+  "atual": 78.9,
+  "black": 60.79
+ },
+ {
+  "sku": "DHCI013",
+  "desc": "LIMPADOR 4X1 1,5L - D-CLEAN",
+  "estoque": 4,
+  "custo": 28.61,
+  "atual": 42.92,
+  "black": 35.76
+ },
+ {
+  "sku": "DHCI016",
+  "desc": "FINALIZADOR 1,5L - SANI SWEET",
+  "estoque": 4,
+  "custo": 17.7,
+  "atual": 26.55,
+  "black": 22.12
+ },
+ {
+  "sku": "DHCI054",
+  "desc": "LIMPADOR PARA BORRACHAS 5L - D-RET",
+  "estoque": 4,
+  "custo": 62.77,
+  "atual": 90,
+  "black": 78.46
+ }
+]

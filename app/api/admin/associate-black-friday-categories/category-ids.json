@@ -1,0 +1,15 @@
+{
+  "parentId": 42082885,
+  "parentName": "Black Friday 2026",
+  "subcategories": [
+    { "id": 42082886, "name": "Pré-lavagem e Limpeza Pesada" },
+    { "id": 42082887, "name": "Shampoos e Lavagem" },
+    { "id": 42082888, "name": "Limpeza Interna e Higienização" },
+    { "id": 42082889, "name": "Proteção e Acabamento" },
+    { "id": 42082890, "name": "Polimento e Descontaminação" },
+    { "id": 42082891, "name": "Acessórios e Aplicadores" },
+    { "id": 42082892, "name": "Equipamentos e Ferramentas" },
+    { "id": 42082893, "name": "Ar-Condicionado e Aromatização" },
+    { "id": 42082894, "name": "Linha Profissional 5L" }
+  ]
+}
