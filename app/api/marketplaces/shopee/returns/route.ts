@@ -137,5 +137,10 @@ export async function GET(request:Request){
    pagesFetched,
    truncated:continueTo!==null,
   });
- }catch(error){return NextResponse.json({ok:false,error:error instanceof Error?error.message:"Não foi possível consultar devoluções na Shopee."},{status:500})}
+ }catch(error){
+  // CORREÇÃO (revisão ChatGPT Work, 08/12/2026, item 7) — ver nota equivalente na rota do
+  // Mercado Livre: não converter o Response (401/403) de requirePermission genericamente em 500.
+  if(error instanceof Response)return error;
+  return NextResponse.json({ok:false,error:error instanceof Error?error.message:"Não foi possível consultar devoluções na Shopee."},{status:500});
+ }
 }

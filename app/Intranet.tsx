@@ -10,6 +10,12 @@ import PurchasingView from "./PurchasingView";
 import IntelligenceView from "./IntelligenceView";
 import LeadsView from "./LeadsView";
 import ReturnsCenterView from "./ReturnsCenterView";
+// FG-CL-004 (revisão de homologação, 08/12/2026, Missão 1) — propostas visuais temporárias pra
+// captura de screenshot REAL dentro do shell da intranet (sidebar/topbar), gated por
+// import.meta.env.DEV + query string (?previewOpcao=a|b), nunca visível em produção nem
+// acessível sem o parâmetro explícito. Remover depois da aprovação de Glauber.
+import ReturnsCenterOptionA from "./ReturnsCenterOptionA";
+import ReturnsCenterOptionB from "./ReturnsCenterOptionB";
 
 type Task = { id:number; title:string; detail:string; priority:string; due_date:string; completed:number; created_by:string; assigned_user_id:number|null; assigned_name:string|null; assigned_email:string|null };
 type TeamMember = { id:number; name:string; username:string };
@@ -56,6 +62,7 @@ export default function Intranet() {
   const [menuOpen,setMenuOpen] = useState(false);
   const [collapsed,setCollapsed] = useState(false);
   const [deepLink,setDeepLink] = useState<{productId?:number}>({});
+  const previewOpcao = import.meta.env.DEV && typeof window!=="undefined" ? new URLSearchParams(window.location.search).get("previewOpcao") : null;
 
   async function loadAuth(){
     try {
@@ -173,7 +180,7 @@ export default function Intranet() {
         :section==="relatorios_cmv"?<CmvReportView isMaster={auth.role==="master"}/>
         :section==="comercial"?<ComercialView/>
         :section==="atendimentos"?<LeadsView currentUser={auth}/>
-        :section==="devolucoes"?<ReturnsCenterView/>
+        :section==="devolucoes"?(previewOpcao==="a"?<ReturnsCenterOptionA/>:previewOpcao==="b"?<ReturnsCenterOptionB/>:<ReturnsCenterView/>)
         :section==="produtos"?<ProductsView openProductId={deepLink.productId}/>
         :section==="compras"?<PurchasingView/>
         :section==="inteligencia_comercial"?<IntelligenceView/>

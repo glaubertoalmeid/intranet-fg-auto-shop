@@ -98,12 +98,37 @@ test('reclamação sem devolução associada (type != return, mesmo que o filtro
 test('claimIds explícitos também exigem devolução efetiva — reclamação sem devolução é contabilizada, não listada como caso', async () => {
  const {send} = mlRouteContext({
   searchResult: {data: [], paging: {total: 0}},
-  claimFor: {55: {id: '55', type: 'mediations', resource_id: 'R55', players: [], related_entities: []}},
+  claimFor: {55: {id: '55', type: 'mediations', resource_id: 'R55', players: [{user_id: 'U1', role: 'respondent'}], related_entities: []}},
  });
  const body = await (await send('https://test?claimIds=55')).json();
  assert.equal(body.cases.length, 0);
  assert.equal(body.claims_without_return_skipped, 1);
  assert.equal(body.failed.length, 0); // não é uma falha, é uma exclusão legítima
+});
+
+// CORREÇÃO (revisão ChatGPT Work, 08/12/2026, item 10) — claimIds explícitos (query string) não
+// passam pelo filtro players.user_id+role=respondent da busca automática; sem a checagem de
+// titularidade abaixo, qualquer claimId de OUTRO vendedor seria aceito e exibido na Central.
+test('claimId explícito que não pertence ao vendedor conectado é rejeitado (titularidade não confirmada), não exibido como devolução', async () => {
+ const {send} = mlRouteContext({
+  searchResult: {data: [], paging: {total: 0}},
+  claimFor: {77: {id: '77', type: 'return', resource_id: 'R77', players: [{user_id: 'OUTRO_VENDEDOR', role: 'respondent'}]}},
+ });
+ const body = await (await send('https://test?claimIds=77')).json();
+ assert.equal(body.cases.length, 0);
+ assert.equal(body.failed.length, 1);
+ assert.match(body.failed[0].error, /não pertence ao vendedor conectado/);
+});
+
+test('claimId explícito do vendedor conectado (role respondent) é aceito normalmente', async () => {
+ const {send} = mlRouteContext({
+  searchResult: {data: [], paging: {total: 0}},
+  claimFor: {88: {id: '88', type: 'return', resource_id: 'R88', players: [{user_id: 'U1', role: 'respondent'}]}},
+  returnDetailFor: {88: {id: 'RET88'}},
+ });
+ const body = await (await send('https://test?claimIds=88')).json();
+ assert.equal(body.cases.length, 1);
+ assert.equal(body.failed.length, 0);
 });
 
 test('falha na busca automática (claims/search) não quebra o endpoint — reporta "unavailable" sem dados, "partial" se claimIds explícitos trouxerem algo', async () => {
@@ -113,3 +138,15 @@ test('falha na busca automática (claims/search) não quebra o endpoint — repo
  assert.equal(body.coverage.status, 'unavailable');
  assert.equal(body.cases.length, 0);
 });
+
+// CORREÇÃO (revisão ChatGPT Work, 08/12/2026, item 7) — requirePermission lança um Response
+// (401/403) real; a rota não deve converter isso genericamente em 500 (quirk documentado no
+// CLAUDE.md para o app como um todo, mas corrigido aqui especificamente a pedido da revisão).
+for (const deniedStatus of [401, 403]) {
+ test(`preserva o status HTTP ${deniedStatus} lançado por requirePermission, não converte em 500`, async () => {
+  const {ctx, send} = mlRouteContext({searchResult: {data: [], paging: {total: 0}}});
+  ctx.requirePermission = async () => { throw new Response(deniedStatus === 401 ? 'Não autenticado' : 'Sem permissão', {status: deniedStatus}); };
+  const response = await send('https://test');
+  assert.equal(response.status, deniedStatus);
+ });
+}

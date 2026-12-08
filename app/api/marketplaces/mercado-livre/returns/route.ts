@@ -80,6 +80,14 @@ export async function GET(request:Request){
     const claim=record(await claimResponse.json().catch(()=>({})));
     if(!claimResponse.ok)throw new Error(text(claim.message)||`claim ${claimId}: HTTP ${claimResponse.status}`);
 
+    // CORREÇÃO (revisão ChatGPT Work, 08/12/2026, item 10) — claimIds explícitos (query string)
+    // não passam pelo filtro players.user_id+role=respondent da busca automática, então sem essa
+    // checagem qualquer claimId (de outro vendedor, inclusive) seria aceito e exibido. Confirma
+    // titularidade: o vendedor conectado precisa aparecer em players[] como role="respondent".
+    const claimPlayers=list(claim.players).map(record);
+    const ownsClaim=claimPlayers.some(p=>text(p.user_id)===config.mlUserId&&text(p.role)==="respondent");
+    if(!ownsClaim){failed.push({claimId,error:`claim ${claimId} não pertence ao vendedor conectado (titularidade não confirmada).`});return}
+
     // Diferencia reclamação de devolução efetiva: um claim sem devolução associada não entra na
     // Central de Devoluções (ela mostra devoluções, não reclamações de qualquer natureza).
     if(!isMlClaimAReturn(claim)){claimsWithoutReturnSkipped++;return}
@@ -182,5 +190,12 @@ export async function GET(request:Request){
    claims_without_return_skipped:claimsWithoutReturnSkipped,
    paging:{offset,limit,total:discoveryTotal},
   });
- }catch(error){return NextResponse.json({ok:false,error:error instanceof Error?error.message:"Não foi possível consultar reclamações no Mercado Livre."},{status:500})}
+ }catch(error){
+  // CORREÇÃO (revisão ChatGPT Work, 08/12/2026, item 7) — requirePermission lança um Response
+  // (401/403) quando a sessão não está autenticada/autorizada; converter isso genericamente pra
+  // 500 escondia a causa real (quirk documentado no CLAUDE.md para o app como um todo, mas aqui a
+  // revisão pediu correção explícita e acotada a esta rota). Repassa o Response original intacto.
+  if(error instanceof Response)return error;
+  return NextResponse.json({ok:false,error:error instanceof Error?error.message:"Não foi possível consultar reclamações no Mercado Livre."},{status:500});
+ }
 }

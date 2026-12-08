@@ -9,6 +9,26 @@ const text=(v:unknown)=>String(v??"").trim();
 const num=(v:unknown)=>Number(v)||0;
 const iso=(unixSeconds:unknown)=>num(unixSeconds)?new Date(num(unixSeconds)*1000).toISOString():null;
 
+// FG-CL-004 (revisão de homologação, ponto 6) — `raw` é exposto na interface (painel "Dados
+// brutos da API (debug)"). Lista de permissão (allowlist) em vez de bloqueio (blacklist): só os
+// campos abaixo, confirmados na documentação oficial de cada API e já consumidos por esta função,
+// chegam no `raw`. Qualquer campo novo que a API comece a devolver fica de fora até ser
+// explicitamente revisado e adicionado aqui — nunca o objeto crú inteiro.
+const SHOPEE_RAW_ALLOWLIST=[
+ "return_sn","order_sn","status","tracking_number","return_ship_due_date","return_seller_due_date",
+ "due_date","is_arrived_at_warehouse","validation_type","needs_logistics","currency","refund_amount",
+ "seller_compensation_status","create_time","update_time",
+] as const;
+const ML_CLAIM_RAW_ALLOWLIST=[
+ "id","type","status","stage","resource","resource_id","related_entities","players","date_created","last_updated",
+] as const;
+const ML_RETURN_RAW_ALLOWLIST=["id","status","type","subtype","shipments","date_created"] as const;
+const pickAllowed=(obj:AnyRecord,allowlist:readonly string[]):AnyRecord=>{
+ const out:AnyRecord={};
+ for(const key of allowlist)if(key in obj)out[key]=obj[key];
+ return out;
+};
+
 export type ReturnCase={
  case_key:string;platform:"shopee"|"mercado_livre";account_id:string;return_id:string;
  order_ids:string[];parcel_ids:string[];claim_ids?:string[];provider_status:string;
@@ -46,10 +66,6 @@ export function mapShopeeReturn(raw:AnyRecord,shopId:string,observedAt=new Date(
  const logisticsCheckpointStatus=text(raw.validation_type)==="warehouse_validation"&&arrivedAtWarehouse
   ?({1:"pending_inbound",2:"rejected",3:"inbound",4:"cancelled"} as Record<number,string>)[arrivedAtWarehouse]??null
   :null;
- // raw é exposto na interface (debug) — nunca repassar dados pessoais do comprador recebidos da
- // Shopee (user.email/username/portrait); o Centro de Devoluções não precisa de PII do comprador.
- const rawWithoutBuyerPii:AnyRecord={...raw};
- delete rawWithoutBuyerPii.user;
  return {
   case_key:`shopee:${shopId}:${returnSn}`,
   platform:"shopee",account_id:shopId,return_id:returnSn,
@@ -67,7 +83,7 @@ export function mapShopeeReturn(raw:AnyRecord,shopId:string,observedAt=new Date(
    seller_compensation:text(raw.seller_compensation_status)||null,
    reconciled:null,
   },
-  source:"shopee.get_return_list",observed_at:observedAt,intervention:[],raw:rawWithoutBuyerPii,
+  source:"shopee.get_return_list",observed_at:observedAt,intervention:[],raw:pickAllowed(raw,SHOPEE_RAW_ALLOWLIST),
  };
 }
 
@@ -105,7 +121,7 @@ export function mapMlClaimReturn(claim:AnyRecord,ret:AnyRecord,mlUserId:string,c
    currency:null,refund_amount:null,seller_compensation:null,reconciled:null,
   },
   source:"mercado_livre.post-purchase.v1.claims+v2.returns",observed_at:observedAt,intervention:[],
-  raw:{claim,return:ret},
+  raw:{claim:pickAllowed(claim,ML_CLAIM_RAW_ALLOWLIST),return:pickAllowed(ret,ML_RETURN_RAW_ALLOWLIST)},
  };
 }
 

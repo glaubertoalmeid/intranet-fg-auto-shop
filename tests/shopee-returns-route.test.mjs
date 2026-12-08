@@ -98,3 +98,14 @@ test('orçamento esgotado no meio de uma janela preserva a janela E a página ex
  const firstWindowPagesFetched = requestLog.filter(r => r.to === windowBounds[0].to).length;
  if (firstWindowPagesFetched < 100) assert.equal(body.coverage.window.continue_page, firstWindowPagesFetched);
 });
+
+// CORREÇÃO (revisão ChatGPT Work, 08/12/2026, item 7) — mesma correção da rota do Mercado
+// Livre: não converter o Response (401/403) de requirePermission genericamente em 500.
+for (const deniedStatus of [401, 403]) {
+ test(`preserva o status HTTP ${deniedStatus} lançado por requirePermission, não converte em 500`, async () => {
+  const {ctx, send} = shopeeRouteContext({pages: {}});
+  ctx.requirePermission = async () => { throw new Response(deniedStatus === 401 ? 'Não autenticado' : 'Sem permissão', {status: deniedStatus}); };
+  const response = await send('https://test?from=0&to=100');
+  assert.equal(response.status, deniedStatus);
+ });
+}

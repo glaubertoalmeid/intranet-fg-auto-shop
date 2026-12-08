@@ -83,6 +83,27 @@ test('mapShopeeReturn remove PII do comprador (user.email/username/portrait) do 
  assert.equal(c.raw.user, undefined);
 });
 
+// CORREÇÃO (revisão ChatGPT Work, 08/12/2026, item 6) — `raw` passou de blacklist (remove só o
+// que é conhecidamente sensível) pra allowlist (só o que é explicitamente permitido). Qualquer
+// campo novo/desconhecido que a API venha a devolver precisa ficar de fora até ser revisado,
+// mesmo que não seja PII — nunca "tudo que não está na lista de bloqueio".
+test('mapShopeeReturn só expõe em raw os campos da allowlist — um campo novo/desconhecido nunca aparece', () => {
+ const c = mapShopeeReturn({...shopeeRawReturn, campo_novo_desconhecido: 'segredo-interno', buyer_address: {city: 'X'}}, 'S');
+ assert.equal(c.raw.campo_novo_desconhecido, undefined);
+ assert.equal(c.raw.buyer_address, undefined);
+ assert.equal(c.raw.return_sn, shopeeRawReturn.return_sn); // campos permitidos continuam presentes
+ assert.equal(c.raw.status, shopeeRawReturn.status);
+});
+
+test('mapMlClaimReturn só expõe em raw os campos da allowlist, tanto do claim quanto da devolução', () => {
+ const c = mapMlClaimReturn({...mlClaim, secret_internal_field: 'segredo'}, {...mlReturn, secret_internal_field: 'segredo'}, '1088524009', '5256749420');
+ assert.equal(c.raw.claim.secret_internal_field, undefined);
+ assert.equal(c.raw.return.secret_internal_field, undefined);
+ assert.equal(c.raw.claim.id, mlClaim.id); // campos permitidos continuam presentes
+ assert.equal(c.raw.claim.status, mlClaim.status);
+ assert.equal(c.raw.return.id, mlReturn.id);
+});
+
 // Exemplo real do doc oficial (developers.mercadolivre.com.br/pt-br/gerenciar-reclamacoes)
 const mlClaim = {
  id: 5256749420, resource_id: 2000007819609432, status: 'closed', type: 'mediations',

@@ -11,9 +11,8 @@
 // reinterpretados aqui); dados simulados só aparecem com rótulo visível de que são simulados.
 import {useEffect,useMemo,useState} from "react";
 import type {ReturnCase} from "../lib/returns-mapping";
-
-type Coverage={platform:"shopee"|"mercado_livre";account_id:string;status:"unavailable"|"partial"|"complete";open_returns_total:number|null;source:string;window:unknown;limitations:string[]};
-type ConnectorResult={ok:boolean;error?:string;coverage?:Coverage;cases?:ReturnCase[]};
+import type {Coverage,ConnectorResult} from "../lib/returns-client";
+import {MAX_PAGES_PER_PLATFORM,mergeMlPages,mergeShopeePages,nextMlPage,nextShopeePage,synthesizeUnavailableCoverage,isCaseOpen} from "../lib/returns-client";
 
 const money=(v:number,currency="BRL")=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:currency||"BRL"}).format(v||0);
 const fmtDate=(iso:string|null)=>iso?new Date(iso).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}):"—";
@@ -60,39 +59,89 @@ export default function ReturnsCenterView(){
  const [coverage,setCoverage]=useState<Coverage[]>([]);
  const [cases,setCases]=useState<ReturnCase[]>([]);
  const [requestErrors,setRequestErrors]=useState<string[]>([]);
- const [lastLoadedAt,setLastLoadedAt]=useState<string|null>(null);
+ // CORREÇÃO (revisão ChatGPT Work, 08/12/2026, item 8) — horário da TENTATIVA (toda chamada,
+ // tenha ela sucesso ou não) separado do horário da última ATUALIZAÇÃO bem-sucedida (só quando a
+ // tela de fato trocou os dados exibidos). Antes um único `lastLoadedAt` era sempre atualizado,
+ // mesmo numa tentativa que falhou e manteve dados antigos em tela sob "Dados desatualizados".
+ const [lastAttemptAt,setLastAttemptAt]=useState<string|null>(null);
+ const [lastSuccessAt,setLastSuccessAt]=useState<string|null>(null);
  const [staleAfterError,setStaleAfterError]=useState(false);
  const [simulated,setSimulated]=useState(false);
  const [detail,setDetail]=useState<ReturnCase|null>(null);
+ // Reclamações do Mercado Livre consultadas que não eram devolução efetiva (outro tipo de
+ // reclamação) — diferenciação explícita de "reclamações" vs. "devoluções encontradas" (revisão
+ // ChatGPT Work, 08/12/2026, item 5).
+ const [claimsWithoutReturnSkipped,setClaimsWithoutReturnSkipped]=useState(0);
+
+ async function fetchAllMlPages(dateFrom:string,dateTo:string,statusParam:string){
+  const limit=100;
+  let offset=0;
+  const pages:ConnectorResult[]=[];
+  for(let i=0;i<MAX_PAGES_PER_PLATFORM;i++){
+   const res=await fetch(`/api/marketplaces/mercado-livre/returns?dateFrom=${encodeURIComponent(dateFrom)}&dateTo=${encodeURIComponent(dateTo)}&offset=${offset}&limit=${limit}${statusParam?`&status=${encodeURIComponent(statusParam)}`:""}`)
+    .then(r=>r.json() as Promise<ConnectorResult>)
+    .catch(():ConnectorResult=>({ok:false,error:"Falha de rede ao consultar o Mercado Livre."}));
+   pages.push(res);
+   const next=nextMlPage(res,offset,limit);
+   if(next===null)break;
+   offset=next;
+  }
+  return mergeMlPages(pages);
+ }
+
+ async function fetchAllShopeePages(from:number,to:number,statusParam:string){
+  let curTo=to,curPage=0;
+  const pages:ConnectorResult[]=[];
+  for(let i=0;i<MAX_PAGES_PER_PLATFORM;i++){
+   const res=await fetch(`/api/marketplaces/shopee/returns?from=${from}&to=${curTo}&page=${curPage}${statusParam?`&status=${encodeURIComponent(statusParam)}`:""}`)
+    .then(r=>r.json() as Promise<ConnectorResult>)
+    .catch(():ConnectorResult=>({ok:false,error:"Falha de rede ao consultar a Shopee."}));
+   pages.push(res);
+   const next=nextShopeePage(res);
+   if(next===null)break;
+   curTo=next.to;curPage=next.page;
+  }
+  return mergeShopeePages(pages);
+ }
 
  async function load(){
   if(simulated)return;
   setLoading(true);
+  setLastAttemptAt(new Date().toISOString());
   const to=new Date(),from=new Date(Date.now()-periodDays*DAY);
   const toIsoOffset=(d:Date)=>d.toISOString().replace("Z","+00:00");
-  const errors:string[]=[];
-  const results=await Promise.all([
-   fetch(`/api/marketplaces/mercado-livre/returns?dateFrom=${encodeURIComponent(toIsoOffset(from))}&dateTo=${encodeURIComponent(toIsoOffset(to))}${status?`&status=${encodeURIComponent(status)}`:""}`)
-    .then(r=>r.json() as Promise<ConnectorResult>).catch(()=>({ok:false,error:"Falha de rede ao consultar o Mercado Livre."} as ConnectorResult)),
-   fetch(`/api/marketplaces/shopee/returns?from=${Math.floor(from.getTime()/1000)}&to=${Math.floor(to.getTime()/1000)}${status?`&status=${encodeURIComponent(status)}`:""}`)
-    .then(r=>r.json() as Promise<ConnectorResult>).catch(()=>({ok:false,error:"Falha de rede ao consultar a Shopee."} as ConnectorResult)),
+  const [mlResult,shopeeResult]=await Promise.all([
+   fetchAllMlPages(toIsoOffset(from),toIsoOffset(to),status),
+   fetchAllShopeePages(Math.floor(from.getTime()/1000),Math.floor(to.getTime()/1000),status),
   ]);
+  const errors:string[]=[];
   const nextCoverage:Coverage[]=[];
   const nextCases:ReturnCase[]=[];
-  for(const result of results){
-   if(!result.ok||!result.coverage){errors.push(result.error||"Consulta falhou sem detalhe.");continue}
-   nextCoverage.push(result.coverage);
-   nextCases.push(...(result.cases||[]));
-  }
-  // Erro parcial com dados antigos em tela: mantém o que já estava mostrado e avisa, em vez de
+  let claimsSkippedTotal=0;
+  // CORREÇÃO (revisão ChatGPT Work, 08/12/2026, item 2) — antes, uma plataforma cuja consulta
+  // falhasse por completo simplesmente não entrava em `coverage`, deixando os cálculos de
+  // cobertura consolidada (allComplete/anyIncomplete/allUnavailable, mais abaixo) raciocinarem só
+  // sobre a plataforma que sobrou. Agora toda plataforma sempre tem uma entrada — real ou
+  // sintetizada como "unavailable" — nunca é omitida.
+  if(mlResult){nextCoverage.push(mlResult.coverage);nextCases.push(...mlResult.cases);claimsSkippedTotal+=mlResult.claimsSkipped}
+  else{errors.push("Falha ao consultar o Mercado Livre.");nextCoverage.push(synthesizeUnavailableCoverage("mercado_livre","mercado_livre.post-purchase"))}
+  if(shopeeResult){nextCoverage.push(shopeeResult.coverage);nextCases.push(...shopeeResult.cases)}
+  else{errors.push("Falha ao consultar a Shopee.");nextCoverage.push(synthesizeUnavailableCoverage("shopee","shopee.get_return_list"))}
+
+  // Erro total com dados antigos em tela: mantém o que já estava mostrado e avisa, em vez de
   // apagar silenciosamente (regra "não presumir ausência de devolução por falha de consulta").
   if(errors.length&&cases.length){setStaleAfterError(true)}else{
    setStaleAfterError(false);
    setCoverage(nextCoverage);
    setCases(nextCases);
+   setClaimsWithoutReturnSkipped(claimsSkippedTotal);
   }
+  // "Atualização bem-sucedida" (item 8) exige que PELO MENOS UMA plataforma tenha de fato
+  // respondido com cobertura — uma tentativa em que as duas falharam por completo (ambas
+  // sintetizadas como "unavailable") atualiza a tela pra refletir esse estado real, mas não é em
+  // si uma atualização "bem-sucedida"; só a tentativa (lastAttemptAt) avança nesse caso.
+  if(mlResult||shopeeResult)setLastSuccessAt(new Date().toISOString());
   setRequestErrors(errors);
-  setLastLoadedAt(new Date().toISOString());
   setLoading(false);
  }
  useEffect(()=>{load()},[periodDays,simulated]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -100,7 +149,20 @@ export default function ReturnsCenterView(){
  function toggleSimulated(){
   setSimulated(v=>{
    const next=!v;
-   if(next){setCoverage(SIMULATED_COVERAGE);setCases(SIMULATED_CASES);setRequestErrors([]);setStaleAfterError(false);setLastLoadedAt(new Date().toISOString());setLoading(false)}
+   if(next){
+    setCoverage(SIMULATED_COVERAGE);setCases(SIMULATED_CASES);setRequestErrors([]);setStaleAfterError(false);
+    setClaimsWithoutReturnSkipped(0);
+    const now=new Date().toISOString();
+    setLastAttemptAt(now);setLastSuccessAt(now);setLoading(false);
+   }else{
+    // CORREÇÃO (revisão ChatGPT Work, 08/12/2026, item 1) — ao SAIR do modo simulado, limpa tudo
+    // que vinha dele. Antes, este ramo não fazia nada: se o load() real seguinte falhasse,
+    // staleAfterError exibiria os CASOS SIMULADOS sob "Dados desatualizados" sem nenhuma
+    // identificação de que eram simulados (o rótulo "DADOS SIMULADOS" depende de `simulated`,
+    // que já teria virado false).
+    setCoverage([]);setCases([]);setRequestErrors([]);setStaleAfterError(false);
+    setClaimsWithoutReturnSkipped(0);setLastAttemptAt(null);setLastSuccessAt(null);setLoading(true);
+   }
    return next;
   });
  }
@@ -146,6 +208,14 @@ export default function ReturnsCenterView(){
   const physicalUnconfirmed=filtered.filter(c=>c.physical_receipt.status!=="confirmed").length;
   const overdue=filtered.filter(c=>c.deadlines.some(d=>new Date(d.at).getTime()<now)).length;
   const dueSoon=filtered.filter(c=>c.deadlines.some(d=>{const t=new Date(d.at).getTime();return t>=now&&t<=now+3*DAY})).length;
+  // Indicadores "desconhecido" (revisão ChatGPT Work, 08/12/2026, item 9) — nunca presumir
+  // logística/prazo resolvido quando o provedor simplesmente não informou nada.
+  const deadlineUnknown=filtered.filter(c=>c.deadlines.length===0).length;
+  const logisticsUnknown=filtered.length-withLogistics;
+  // Devoluções abertas vs. total encontrado no recorte (item 5) — ver isCaseOpen em
+  // lib/returns-client.ts para a regra por plataforma (ML binário opened/closed; Shopee
+  // heurística conservadora sobre o enum documentado).
+  const open=filtered.filter(isCaseOpen).length;
   const withMoney=filtered.filter(c=>c.financial.refund_amount||c.financial.seller_compensation).length;
   const byCurrency=new Map<string,number>();
   for(const c of filtered){
@@ -154,12 +224,18 @@ export default function ReturnsCenterView(){
    const currency=c.financial.currency||"BRL";
    byCurrency.set(currency,(byCurrency.get(currency)||0)+amount);
   }
-  return {total:filtered.length,withLogistics,physicalUnconfirmed,overdue,dueSoon,withMoney,byCurrency};
+  return {total:filtered.length,open,withLogistics,logisticsUnknown,physicalUnconfirmed,overdue,dueSoon,deadlineUnknown,withMoney,byCurrency};
  },[filtered,now]);
 
  return <div className="cmv-area returns-area">
   <header className="cmv-head"><div><p className="eyebrow">CENTRAL DE DEVOLUÇÕES</p><h1>Mercado Livre e Shopee</h1><p>Leitura somente — nenhuma operação de escrita nos marketplaces. Dados ausentes aparecem como "—", nunca como zero.</p></div>
-   <div className="head-actions">{lastLoadedAt&&<span className="returns-last-sync">Atualizado em {fmtDate(lastLoadedAt)}</span>}<button className="secondary" onClick={load} disabled={simulated||loading}>{loading?"Atualizando…":"Atualizar agora"}</button></div>
+   <div className="head-actions">
+    {(lastSuccessAt||lastAttemptAt)&&<span className="returns-last-sync">
+     {lastSuccessAt?<>Atualizado em {fmtDate(lastSuccessAt)}</>:<>Nenhuma atualização bem-sucedida ainda</>}
+     {lastAttemptAt&&lastAttemptAt!==lastSuccessAt&&<> · última tentativa {fmtDate(lastAttemptAt)}{staleAfterError?" (falhou — dados abaixo são da última atualização bem-sucedida)":""}</>}
+    </span>}
+    <button className="secondary" onClick={load} disabled={simulated||loading}>{loading?"Atualizando…":"Atualizar agora"}</button>
+   </div>
   </header>
 
   {import.meta.env.DEV&&<section className="returns-dev-toggle">
@@ -172,6 +248,7 @@ export default function ReturnsCenterView(){
     <span className={`market-badge ${c.platform==="shopee"?"shopee":"ml"}`}>{c.platform==="shopee"?"S":"ML"}</span>
     <div><strong>{c.platform==="shopee"?"Shopee":"Mercado Livre"}</strong>
      <span>{c.status==="complete"?"Cobertura completa no recorte":c.status==="partial"?"Cobertura parcial":"Integração indisponível"} · {c.open_returns_total!==null?`${c.open_returns_total} no total informado pelo provedor`:"total desconhecido"}</span>
+     {c.platform==="mercado_livre"&&claimsWithoutReturnSkipped>0&&<p className="returns-claims-note">{claimsWithoutReturnSkipped} reclamação(ões) consultada(s) no total não eram devolução efetiva (outro tipo de reclamação) — excluídas desta lista e da contagem acima.</p>}
      {c.limitations.length>0&&<ul>{c.limitations.map((l,i)=><li key={i}>{l}</li>)}</ul>}
     </div>
    </div>)}
@@ -190,11 +267,14 @@ export default function ReturnsCenterView(){
   </section>
 
   <section className="cmv-kpis returns-kpis">
-   <article className="panel"><span>DEVOLUÇÕES NO RECORTE</span><strong>{dash(kpis.total)}</strong><small>após os filtros aplicados</small></article>
+   <article className="panel"><span>DEVOLUÇÕES NO RECORTE</span><strong>{dash(kpis.total)}</strong><small>após os filtros aplicados (inclui abertas e encerradas)</small></article>
+   <article className="panel"><span>DEVOLUÇÕES ABERTAS</span><strong>{dash(kpis.open)}</strong><small>status do provedor ainda não encerrado</small></article>
    <article className="panel"><span>COM LOGÍSTICA EM ANDAMENTO</span><strong>{dash(kpis.withLogistics)}</strong><small>envio/retorno sinalizado pelo provedor</small></article>
+   <article className="panel"><span>LOGÍSTICA DESCONHECIDA</span><strong>{dash(kpis.logisticsUnknown)}</strong><small>provedor não informou status logístico</small></article>
    <article className="panel"><span>RECEBIMENTO FÍSICO NÃO CONFIRMADO</span><strong>{dash(kpis.physicalUnconfirmed)}</strong><small>status do marketplace não comprova recebimento</small></article>
    <article className="panel"><span>PRAZOS VENCIDOS</span><strong>{dash(kpis.overdue)}</strong><small>pelo menos um prazo no passado</small></article>
    <article className="panel"><span>PRAZOS PRÓXIMOS</span><strong>{dash(kpis.dueSoon)}</strong><small>vencem em até 3 dias</small></article>
+   <article className="panel"><span>PRAZO DESCONHECIDO</span><strong>{dash(kpis.deadlineUnknown)}</strong><small>provedor não informou nenhum prazo</small></article>
    <article className="panel"><span>A CONCILIAR FINANCEIRAMENTE</span><strong>{dash(kpis.withMoney)}</strong><small>tem valor/compensação, sem conferência interna ainda</small></article>
    <article className="panel returns-kpi-money"><span>VALOR ENVOLVIDO</span><strong>{hasAnyData?Array.from(kpis.byCurrency.entries()).map(([cur,v])=>money(v,cur)).join(" + ")||money(0):"—"}</strong><small>soma do refund_amount informado pelo provedor</small></article>
   </section>
@@ -204,14 +284,17 @@ export default function ReturnsCenterView(){
    <div className="cmv-columns returns-columns"><span>Marketplace</span><span>Pedido</span><span>Devolução</span><span>Status</span><span>Prazo mais próximo</span><span>Recebimento físico (FG Auto Shop)</span><span>Checkpoint logístico (marketplace)</span><span>Valor</span><span>Situação financeira</span><span>Última observação</span></div>
    {loading?<div className="loading">Carregando…</div>
     :filtered.length?filtered.map(c=>{
-     const nextDeadline=c.deadlines.map(d=>d.at).sort()[0]||null;
-     const overdue=nextDeadline&&new Date(nextDeadline).getTime()<now;
+     const nextDeadlineObj=c.deadlines.slice().sort((a,b)=>a.at.localeCompare(b.at))[0]||null;
+     const overdue=nextDeadlineObj&&new Date(nextDeadlineObj.at).getTime()<now;
      return <button className="returns-row cmv-columns returns-columns" key={c.case_key} onClick={()=>setDetail(c)}>
       <span><span className={`market-badge ${c.platform==="shopee"?"shopee":"ml"}`}>{c.platform==="shopee"?"S":"ML"}</span></span>
       <span>{c.order_ids.join(", ")||"—"}</span>
       <span>{c.return_id}</span>
       <span className="status-badge">{c.provider_status||"—"}</span>
-      <span className={overdue?"returns-deadline overdue":"returns-deadline"}>{nextDeadline?fmtDate(nextDeadline):"—"}</span>
+      {/* CORREÇÃO (revisão ChatGPT Work, 08/12/2026, item 9) — "Prazo desconhecido" explícito em
+          vez de "—" quando o provedor não informou nenhum prazo, e responsável (actor) sempre
+          visível na própria tabela, não só no modal de detalhe. */}
+      <span className={overdue?"returns-deadline overdue":"returns-deadline"}>{nextDeadlineObj?`${fmtDate(nextDeadlineObj.at)} (${actorLabel[nextDeadlineObj.actor]})`:"Prazo desconhecido"}</span>
       <span className={`returns-physical physical-${c.physical_receipt.status}`}>{physicalLabel[c.physical_receipt.status]}</span>
       <span>{logisticsCheckpointLabel[c.logistics_checkpoint.status||""]||"—"}</span>
       <span>{c.financial.refund_amount?money(Number(c.financial.refund_amount),c.financial.currency||"BRL"):"—"}</span>
@@ -240,7 +323,7 @@ export default function ReturnsCenterView(){
      <div><span>Compensação ao vendedor</span><strong>{detail.financial.seller_compensation||"—"}</strong></div>
      <div><span>Observado em</span><strong>{fmtDate(detail.observed_at)}</strong></div>
     </div>
-    <div className="returns-detail-deadlines"><strong>Prazos conhecidos</strong>{detail.deadlines.length?<ul>{detail.deadlines.map((d,i)=><li key={i}>{fmtDate(d.at)} — {d.kind} ({d.actor})</li>)}</ul>:<p>Nenhum prazo informado pelo provedor.</p>}</div>
+    <div className="returns-detail-deadlines"><strong>Prazos conhecidos</strong>{detail.deadlines.length?<ul>{detail.deadlines.map((d,i)=><li key={i}>{fmtDate(d.at)} — {d.kind} ({actorLabel[d.actor]})</li>)}</ul>:<p>Nenhum prazo informado pelo provedor.</p>}</div>
     <details className="returns-detail-raw"><summary>Dados brutos da API (debug)</summary><pre>{JSON.stringify(detail.raw,null,2)}</pre></details>
     <p className="returns-detail-note">Histórico completo de ações (actions-history/status-history no Mercado Livre) ainda não é buscado automaticamente nesta tela — fica como limitação conhecida desta primeira versão da Central, não uma omissão silenciosa.</p>
    </div>
@@ -250,6 +333,11 @@ export default function ReturnsCenterView(){
 
 const physicalLabel:Record<ReturnCase["physical_receipt"]["status"],string>={
  unknown:"Desconhecido",pending_confirmation:"Pendente",confirmed:"Confirmado",disputed:"Em disputa",
+};
+// Responsável pelo próximo prazo (revisão ChatGPT Work, 08/12/2026, item 9) — surge tanto na
+// tabela quanto no modal de detalhe, nunca só neste último.
+const actorLabel:Record<ReturnCase["deadlines"][number]["actor"],string>={
+ buyer:"comprador",seller:"vendedor",carrier:"transportadora",platform:"marketplace",unknown:"desconhecido",
 };
 // Rótulos do checkpoint logístico informado pelo marketplace/operador — nunca confundir com
 // physicalLabel acima (recebimento físico é interno, este é externo/logístico).
