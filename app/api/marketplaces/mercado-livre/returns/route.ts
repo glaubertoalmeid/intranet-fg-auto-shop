@@ -29,6 +29,20 @@ class Budget{spent=0;constructor(private cap:number){}get ok(){return this.spent
 // menor entre a abertura do claim e sua descoberta — não processado aqui (webhook
 // app/api/marketplaces/mercado-livre/notifications/route.ts continua stub, fora de escopo: mudar
 // o comportamento desse endpoint afeta produção e merece homologação própria).
+//
+// CORREÇÃO (revisão ChatGPT Work, 08/12/2026, item 1) — dois problemas na entrega anterior:
+// 1. paging.total de claims/search SEM filtro de tipo contava QUALQUER reclamação (mediations,
+//    fulfillment, ml_case, cancel_sale, cancel_purchase, change, service — não só devoluções),
+//    e esse total era exposto como "open_returns_total". Agora a busca usa o filtro oficial
+//    documentado type=return (campo "type" de claims/search), então paging.total passa a contar
+//    só reclamações tipificadas como devolução pela própria API — não mais "reclamações de
+//    qualquer natureza". Limitação conhecida e documentada abaixo: um claim do tipo "mediations"
+//    que tenha uma devolução associada via related_entities, mas não esteja tipificado como
+//    "return", não é capturado por esse filtro — não há como evitar isso sem escanear todo tipo
+//    de claim, o que custaria o orçamento de sub-requisições sem necessidade na maioria dos casos.
+// 2. coverage.status="complete" ignorava falhas de resolução por-claim (array `failed`) — agora
+//    só é "complete" quando TODAS as páginas da busca foram cobertas E não houve nenhuma falha
+//    de orçamento/resolução nem no caminho de descoberta nem no caminho de claimIds explícitos.
 export async function GET(request:Request){
  try{
   await requirePermission("devolucoes");
@@ -54,6 +68,8 @@ export async function GET(request:Request){
   const failed:{claimId:string;error:string}[]=[];
   let discoveryTotal:number|null=null;
   let discoveryError:string|null=null;
+  let discoveryIncomplete=false; // orçamento esgotou no meio da descoberta (search ok, mas nem todo claim resolvido)
+  let claimsWithoutReturnSkipped=0;
 
   async function resolveClaim(claimId:string){
    if(byCaseKey.has(`mercado_livre:${config.mlUserId}:${claimId}`))return;
@@ -64,11 +80,18 @@ export async function GET(request:Request){
     const claim=record(await claimResponse.json().catch(()=>({})));
     if(!claimResponse.ok)throw new Error(text(claim.message)||`claim ${claimId}: HTTP ${claimResponse.status}`);
 
+    // Diferencia reclamação de devolução efetiva: um claim sem devolução associada não entra na
+    // Central de Devoluções (ela mostra devoluções, não reclamações de qualquer natureza).
+    if(!isMlClaimAReturn(claim)){claimsWithoutReturnSkipped++;return}
+
     let ret:AnyRecord={};
-    if(isMlClaimAReturn(claim)&&budget.ok){
+    if(budget.ok){
      budget.use();
      const returnResponse=await mercadoLivreFetch(`/post-purchase/v2/claims/${claimId}/returns`);
      if(returnResponse.ok)ret=record(await returnResponse.json().catch(()=>({})));
+     else throw new Error(`devolução do claim ${claimId}: HTTP ${returnResponse.status}`);
+    }else{
+     discoveryIncomplete=true;
     }
 
     const mapped=mapMlClaimReturn(claim,ret,config.mlUserId,claimId);
@@ -77,14 +100,18 @@ export async function GET(request:Request){
   }
 
   // Descoberta automática via claims/search — acotada ao vendedor conectado (players.user_id +
-  // players.role=respondent), conforme a própria doc do ML recomenda para evitar consultas
-  // custosas/não acotadas (status=opened sozinho é documentado como ineficiente).
+  // players.role=respondent) e ao tipo "return" documentado (campo type de claims/search),
+  // conforme a própria doc do ML recomenda para evitar consultas custosas/não acotadas
+  // (status=opened sozinho é documentado como ineficiente). Com type=return, paging.total passa
+  // a contar reclamações tipificadas como devolução, não reclamações de qualquer natureza — ver
+  // nota no topo do arquivo sobre a limitação conhecida (mediations com related_entities=return).
   if(budget.ok){
    try{
     budget.use();
     const searchParams=new URLSearchParams({
      "players.user_id":config.mlUserId,
      "players.role":"respondent",
+     type:"return",
      status,
      limit:String(limit),
      offset:String(offset),
@@ -99,13 +126,19 @@ export async function GET(request:Request){
     const claims=list(searchBody.data).map(record);
     for(const claim of claims){
      const claimId=text(claim.id);
-     if(!claimId||!budget.ok)continue;
+     if(!claimId)continue;
+     if(!budget.ok){discoveryIncomplete=true;continue}
+     // Com o filtro type=return já aplicado no servidor, isMlClaimAReturn é só uma segunda
+     // confirmação defensiva (não deveria nunca ser falsa aqui) — mantida pra nunca inflar a
+     // lista de devoluções com algo que a própria mapeadora não reconheceria como devolução.
+     if(!isMlClaimAReturn(claim)){claimsWithoutReturnSkipped++;continue}
      let ret:AnyRecord={};
-     if(isMlClaimAReturn(claim)&&budget.ok){
+     if(budget.ok){
       budget.use();
       const returnResponse=await mercadoLivreFetch(`/post-purchase/v2/claims/${claimId}/returns`);
       if(returnResponse.ok)ret=record(await returnResponse.json().catch(()=>({})));
-     }
+      else{failed.push({claimId,error:`devolução do claim ${claimId}: HTTP ${returnResponse.status}`});continue}
+     }else{discoveryIncomplete=true;continue}
      const mapped=mapMlClaimReturn(claim,ret,config.mlUserId,claimId);
      byCaseKey.set(mapped.case_key,mapped as unknown as AnyRecord);
     }
@@ -118,14 +151,20 @@ export async function GET(request:Request){
   for(const claimId of explicitClaimIds)await resolveClaim(claimId);
 
   const fetchedCount=byCaseKey.size;
+  // "complete" exige: busca sem erro, todas as páginas cobertas (offset+limit>=total) e ZERO
+  // lacunas — nem falhas de resolução por-claim (failed), nem truncamento por orçamento
+  // (discoveryIncomplete). Antes, a conclusão de "completo" ignorava falhas em `failed`.
   const coverageStatus=discoveryError
    ?(fetchedCount>0?"partial":"unavailable")
-   :(budget.ok&&discoveryTotal!==null&&offset+limit>=discoveryTotal?"complete":"partial");
+   :(!discoveryIncomplete&&failed.length===0&&discoveryTotal!==null&&offset+limit>=discoveryTotal?"complete":"partial");
 
   const limitations:string[]=[];
   if(discoveryError)limitations.push(`Busca automática (claims/search) falhou: ${discoveryError}. Resultado abaixo é só o que veio de claimIds explícitos, se houver.`);
-  if(!budget.ok)limitations.push("Orçamento de sub-requisições desta execução esgotado antes de resolver todos os claims — resultado parcial.");
-  if(discoveryTotal!==null&&offset+limit<discoveryTotal)limitations.push(`Há mais reclamações do que esta página cobre (total=${discoveryTotal}, offset=${offset}, limit=${limit}) — pagine com offset maior.`);
+  if(discoveryIncomplete)limitations.push("Orçamento de sub-requisições desta execução esgotado antes de resolver todas as reclamações retornadas pela busca — resultado parcial.");
+  if(failed.length)limitations.push(`${failed.length} reclamação(ões)/devolução(ões) não puderam ser confirmadas por erro de consulta — ver "failed". Não contam como cobertura completa.`);
+  if(discoveryTotal!==null&&offset+limit<discoveryTotal)limitations.push(`Há mais devoluções do que esta página cobre (total=${discoveryTotal}, offset=${offset}, limit=${limit}) — pagine com offset maior.`);
+  if(claimsWithoutReturnSkipped>0)limitations.push(`${claimsWithoutReturnSkipped} reclamação(ões) consultada(s) não eram devolução efetiva (outro tipo de reclamação) e foram excluídas desta lista.`);
+  limitations.push("Filtro type=return não captura reclamações do tipo mediations que tenham uma devolução associada via related_entities sem estarem tipificadas como return — limitação conhecida da API, não deste código.");
   limitations.push("Feed de notificações (tópico claims) ainda não processado pelo webhook existente — pode haver atraso entre a abertura de um claim novo e sua aparição aqui, mitigado pela busca periódica via claims/search.");
 
   return NextResponse.json({
@@ -134,12 +173,13 @@ export async function GET(request:Request){
     platform:"mercado_livre",account_id:config.mlUserId,
     status:coverageStatus,
     open_returns_total:discoveryTotal,
-    source:"post-purchase/v1/claims/search + v1/claims/{id} + v2/claims/{id}/returns",
+    source:"post-purchase/v1/claims/search(type=return) + v1/claims/{id} + v2/claims/{id}/returns",
     window:dateFrom&&dateTo?{field:"last_updated",from:dateFrom,to:dateTo}:null,
     limitations,
    },
    cases:Array.from(byCaseKey.values()),
    failed,
+   claims_without_return_skipped:claimsWithoutReturnSkipped,
    paging:{offset,limit,total:discoveryTotal},
   });
  }catch(error){return NextResponse.json({ok:false,error:error instanceof Error?error.message:"Não foi possível consultar reclamações no Mercado Livre."},{status:500})}

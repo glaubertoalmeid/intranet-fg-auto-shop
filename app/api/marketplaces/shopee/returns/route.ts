@@ -2,6 +2,7 @@ import {NextResponse} from "next/server";
 import {requirePermission} from "../../../../../lib/auth";
 import {getShopeeConfig,shopeeRequest} from "../../../../../lib/shopee";
 import {mapShopeeReturn} from "../../../../../lib/returns-mapping";
+import {buildTimeWindows} from "../../../../../lib/shopee-returns-pagination";
 
 type AnyRecord=Record<string,unknown>;
 const record=(v:unknown):AnyRecord=>v&&typeof v==="object"&&!Array.isArray(v)?v as AnyRecord:{};
@@ -69,19 +70,14 @@ export async function GET(request:Request){
 
   // Divide [from,to] em janelas de no máximo 15 dias, da mais recente pra mais antiga — devolve
   // primeiro o que é mais urgente de ver (casos recentes) se o orçamento não cobrir tudo.
-  const windows:{from:number;to:number}[]=[];
-  let windowEnd=to;
-  while(windowEnd>from&&windows.length<60){
-   const windowStart=Math.max(from,windowEnd-WINDOW_SECONDS+1);
-   windows.push({from:windowStart,to:windowEnd});
-   windowEnd=windowStart-1;
-  }
+  const windows=buildTimeWindows(from,to,WINDOW_SECONDS);
 
   const budget=new Budget(35);
   const byReturnSn=new Map<string,AnyRecord>();
   const pageErrors:string[]=[];
   let pagesFetched=0;
   let remainingFromWindowIndex=-1;
+  let remainingFromPageNo=0;
 
   outer:
   for(let w=0;w<windows.length;w++){
@@ -94,7 +90,10 @@ export async function GET(request:Request){
 
    let pageNo=w===0?startPage:0,more=true;
    while(more){
-    if(!budget.ok){remainingFromWindowIndex=w;break outer}
+    // Preserva a janela E a página exatas de continuação: ao parar aqui, a próxima chamada deve
+    // retomar nesta mesma janela (to=windows[w].to) a partir desta mesma página, sem refazer
+    // páginas já obtidas (revisão ChatGPT Work, 08/12/2026, item 2).
+    if(!budget.ok){remainingFromWindowIndex=w;remainingFromPageNo=pageNo;break outer}
     budget.use();pagesFetched++;
     try{
      const result=await shopeeRequest("/api/v2/returns/get_return_list",{query:{...query,page_no:pageNo}}) as AnyRecord;
@@ -116,10 +115,11 @@ export async function GET(request:Request){
   const coveredFully=remainingFromWindowIndex===-1&&pageErrors.length===0;
   const coverageStatus=coveredFully?"complete":(returns.length>0||windowsFetched>0?"partial":(pageErrors.length>0?"unavailable":"partial"));
   const continueTo=remainingFromWindowIndex!==-1?windows[remainingFromWindowIndex].to:null;
+  const continuePage=remainingFromWindowIndex!==-1?remainingFromPageNo:null;
 
   const limitations:string[]=[...pageErrors.map(e=>`Falha parcial: ${e}`)];
   if(continueTo!==null){
-   limitations.push(`Orçamento de sub-requisições esgotado antes de cobrir todo o intervalo pedido — faltou cobrir de ${iso(from)} até ${iso(continueTo)}. Repita a chamada com to=${continueTo} (mesmo from) para continuar de onde parou.`);
+   limitations.push(`Orçamento de sub-requisições esgotado antes de cobrir todo o intervalo pedido — faltou cobrir de ${iso(from)} até ${iso(continueTo)}. Repita a chamada com to=${continueTo}&page=${continuePage} (mesmo from) para continuar exatamente da página onde parou, sem refazer páginas já obtidas.`);
   }
   limitations.push("Cobertura de devoluções muito antigas e sem atualização recente depende do timeField=create e de um 'from' explícito — sem isso, o padrão de 15 dias cobre só o período recente.");
 
@@ -130,7 +130,7 @@ export async function GET(request:Request){
     status:coverageStatus,
     open_returns_total:returns.length,
     source:"shopee.get_return_list",
-    window:{time_field:timeField,from:iso(from),to:iso(to),windows_fetched:windowsFetched,windows_total:windows.length,continue_to:continueTo},
+    window:{time_field:timeField,from:iso(from),to:iso(to),windows_fetched:windowsFetched,windows_total:windows.length,continue_to:continueTo,continue_page:continuePage},
     limitations,
    },
    cases,

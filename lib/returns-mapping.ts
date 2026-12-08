@@ -14,7 +14,15 @@ export type ReturnCase={
  order_ids:string[];parcel_ids:string[];claim_ids?:string[];provider_status:string;
  logistics_status:string|null;in_transit:boolean|null;
  deadlines:{at:string;actor:"buyer"|"seller"|"carrier"|"platform"|"unknown";kind:string;source_field:string}[];
+ // physical_receipt é exclusivamente a confirmação INTERNA da FG Auto Shop de que o item chegou
+ // fisicamente aqui — a FG Auto Shop não tem hoje nenhum mecanismo de confirmação desse tipo, então
+ // fica sempre "unknown". Nunca derivar isso de um sinal logístico do marketplace/operador — ver
+ // logistics_checkpoint para o que o marketplace de fato informa (chegada num CD/3PL é um evento
+ // logístico do marketplace, não prova de recebimento físico pela FG Auto Shop).
  physical_receipt:{status:"unknown"|"pending_confirmation"|"confirmed"|"disputed";confirmed_at:string|null;evidence_ref:string|null};
+ // Checkpoint logístico informado pelo marketplace/operador (ex.: Shopee is_arrived_at_warehouse) —
+ // só diz que o item chegou num centro logístico/validador da Shopee, não na FG Auto Shop.
+ logistics_checkpoint:{status:string|null;source_field:string|null};
  financial:{currency:string|null;refund_amount:string|null;seller_compensation:string|null;reconciled:boolean|null};
  source:string;observed_at:string;intervention:string[];raw:AnyRecord;
 };
@@ -29,20 +37,19 @@ export function mapShopeeReturn(raw:AnyRecord,shopId:string,observedAt=new Date(
   {at:iso(raw.return_seller_due_date),actor:"seller" as const,kind:"return_seller_due_date",source_field:"return_seller_due_date"},
   {at:iso(raw.due_date),actor:"seller" as const,kind:"due_date",source_field:"due_date"},
  ].filter((d):d is {at:string;actor:"buyer"|"seller";kind:string;source_field:string}=>Boolean(d.at));
- // Recebimento físico: só é seguro afirmar quando validation_type="warehouse_validation" e a
- // Shopee informa explicitamente is_arrived_at_warehouse (1 Pending Inbound, 2 Rejected,
- // 3 Inbound, 4 Cancelled — enum documentado, não inferido). Para validation_type=
- // "seller_validation" a API não dá nenhum sinal de recebimento físico — fica "unknown" por
- // não ter como confirmar, não por omissão nossa.
+ // is_arrived_at_warehouse (1 Pending Inbound, 2 Rejected, 3 Inbound, 4 Cancelled — enum
+ // documentado) só é significativo quando validation_type="warehouse_validation", e mesmo assim
+ // é um checkpoint logístico da Shopee/operador — nunca uma confirmação de recebimento físico pela
+ // FG Auto Shop (ver nota em ReturnCase.physical_receipt). Fica num campo separado e claramente
+ // rotulado, nunca alimenta physical_receipt.
  const arrivedAtWarehouse=num(raw.is_arrived_at_warehouse);
- const physicalReceiptStatus:"unknown"|"pending_confirmation"|"confirmed"|"disputed"=
-  text(raw.validation_type)!=="warehouse_validation"?"unknown"
-  :arrivedAtWarehouse===3?"confirmed"
-  :arrivedAtWarehouse===1?"pending_confirmation"
-  :arrivedAtWarehouse===2?"disputed"
-  :"unknown";
- const physicalReceiptEvidence=text(raw.validation_type)==="warehouse_validation"&&arrivedAtWarehouse
-  ?`is_arrived_at_warehouse=${arrivedAtWarehouse}`:null;
+ const logisticsCheckpointStatus=text(raw.validation_type)==="warehouse_validation"&&arrivedAtWarehouse
+  ?({1:"pending_inbound",2:"rejected",3:"inbound",4:"cancelled"} as Record<number,string>)[arrivedAtWarehouse]??null
+  :null;
+ // raw é exposto na interface (debug) — nunca repassar dados pessoais do comprador recebidos da
+ // Shopee (user.email/username/portrait); o Centro de Devoluções não precisa de PII do comprador.
+ const rawWithoutBuyerPii:AnyRecord={...raw};
+ delete rawWithoutBuyerPii.user;
  return {
   case_key:`shopee:${shopId}:${returnSn}`,
   platform:"shopee",account_id:shopId,return_id:returnSn,
@@ -52,14 +59,15 @@ export function mapShopeeReturn(raw:AnyRecord,shopId:string,observedAt=new Date(
   logistics_status:raw.needs_logistics===true?"needs_logistics":raw.needs_logistics===false?"not_needed":null,
   in_transit:null,
   deadlines,
-  physical_receipt:{status:physicalReceiptStatus,confirmed_at:null,evidence_ref:physicalReceiptEvidence},
+  physical_receipt:{status:"unknown",confirmed_at:null,evidence_ref:null},
+  logistics_checkpoint:{status:logisticsCheckpointStatus,source_field:logisticsCheckpointStatus?"is_arrived_at_warehouse":null},
   financial:{
    currency:text(raw.currency)||null,
    refund_amount:raw.refund_amount!=null?String(raw.refund_amount):null,
    seller_compensation:text(raw.seller_compensation_status)||null,
    reconciled:null,
   },
-  source:"shopee.get_return_list",observed_at:observedAt,intervention:[],raw,
+  source:"shopee.get_return_list",observed_at:observedAt,intervention:[],raw:rawWithoutBuyerPii,
  };
 }
 
@@ -88,6 +96,7 @@ export function mapMlClaimReturn(claim:AnyRecord,ret:AnyRecord,mlUserId:string,c
   in_transit:null,
   deadlines,
   physical_receipt:{status:"unknown",confirmed_at:null,evidence_ref:null},
+  logistics_checkpoint:{status:null,source_field:null},
   // reconciled é um conceito de contabilidade interna (foi batido contra o financeiro?), não
   // algo que a API do marketplace informa — status_money ("retained"/"refunded"/"available")
   // diz o que aconteceu com o dinheiro do COMPRADOR, não se o VENDEDOR já conciliou o impacto

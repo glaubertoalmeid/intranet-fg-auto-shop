@@ -27,7 +27,10 @@ const SIMULATED_CASES:ReturnCase[]=[
   order_ids:["PED-SIM-9001"],parcel_ids:["RNSIM001"],provider_status:"PROCESSING",
   logistics_status:"needs_logistics",in_transit:null,
   deadlines:[{at:new Date(Date.now()+2*DAY).toISOString(),actor:"seller",kind:"return_seller_due_date",source_field:"return_seller_due_date"}],
-  physical_receipt:{status:"pending_confirmation",confirmed_at:null,evidence_ref:"is_arrived_at_warehouse=1 (simulado)"},
+  // physical_receipt sempre "unknown" — a FG Auto Shop não tem confirmação interna; o checkpoint
+  // logístico do marketplace é um campo separado (ver logistics_checkpoint).
+  physical_receipt:{status:"unknown",confirmed_at:null,evidence_ref:null},
+  logistics_checkpoint:{status:"pending_inbound",source_field:"is_arrived_at_warehouse (simulado)"},
   financial:{currency:"BRL",refund_amount:"189.90",seller_compensation:"PENDING_REQUEST",reconciled:null},
   source:"simulado",observed_at:new Date().toISOString(),intervention:[],raw:{}},
  {case_key:"mercado_livre:SIMULADO:5900000001",platform:"mercado_livre",account_id:"SIMULADO",return_id:"5900000001",
@@ -35,6 +38,7 @@ const SIMULATED_CASES:ReturnCase[]=[
   logistics_status:"shipped",in_transit:null,
   deadlines:[{at:new Date(Date.now()-1*DAY).toISOString(),actor:"seller",kind:"send_message_to_complainant",source_field:"players[].available_actions[].due_date"}],
   physical_receipt:{status:"unknown",confirmed_at:null,evidence_ref:null},
+  logistics_checkpoint:{status:null,source_field:null},
   financial:{currency:null,refund_amount:null,seller_compensation:null,reconciled:null},
   source:"simulado",observed_at:new Date().toISOString(),intervention:[],raw:{}},
 ];
@@ -122,9 +126,19 @@ export default function ReturnsCenterView(){
   });
  },[cases,platformFilter,search,physicalFilter,financialFilter,deadlineFilter]);
 
- const hasAnyConfirmedCoverage=coverage.some(c=>c.status==="complete"||c.status==="partial");
- const allUnavailable=coverage.length>0&&coverage.every(c=>c.status==="unavailable");
- const dash=(n:number)=>hasAnyConfirmedCoverage?String(n):"—";
+ // CORREÇÃO (revisão ChatGPT Work, 08/12/2026, item 3) — a versão anterior declarava "ausência
+ // de devolução confirmada" bastando QUALQUER plataforma ter cobertura (.some), mesmo que a
+ // plataforma selecionada no filtro estivesse indisponível/parcial, e considerava TODA a
+ // `coverage`, não só a(s) plataforma(s) que o usuário de fato está vendo. Agora a avaliação é
+ // restrita à(s) plataforma(s) selecionada(s) (relevantCoverage) e exige cobertura "complete" em
+ // TODAS elas antes de declarar ausência consolidada — "parcial" ou "indisponível" em qualquer
+ // plataforma relevante nunca permite afirmar "zero devoluções", só "cobertura incompleta".
+ const relevantCoverage=platformFilter==="todos"?coverage:coverage.filter(c=>c.platform===platformFilter);
+ const allComplete=relevantCoverage.length>0&&relevantCoverage.every(c=>c.status==="complete");
+ const anyIncomplete=relevantCoverage.some(c=>c.status==="partial"||c.status==="unavailable");
+ const allUnavailable=relevantCoverage.length>0&&relevantCoverage.every(c=>c.status==="unavailable");
+ const hasAnyData=relevantCoverage.some(c=>c.status==="complete"||c.status==="partial");
+ const dash=(n:number)=>hasAnyData?String(n):"—";
 
  const now=Date.now();
  const kpis=useMemo(()=>{
@@ -148,10 +162,10 @@ export default function ReturnsCenterView(){
    <div className="head-actions">{lastLoadedAt&&<span className="returns-last-sync">Atualizado em {fmtDate(lastLoadedAt)}</span>}<button className="secondary" onClick={load} disabled={simulated||loading}>{loading?"Atualizando…":"Atualizar agora"}</button></div>
   </header>
 
-  <section className="returns-dev-toggle">
+  {import.meta.env.DEV&&<section className="returns-dev-toggle">
    <button className={simulated?"secondary active":"secondary"} onClick={toggleSimulated}>{simulated?"Sair do modo simulado":"Carregar exemplo simulado (desenvolvimento)"}</button>
    {simulated&&<span className="returns-sim-flag">DADOS SIMULADOS — não reflete lojas reais, só para testar a interface</span>}
-  </section>
+  </section>}
 
   <section className="returns-coverage">
    {coverage.map(c=><div className={`returns-coverage-row status-${c.status}`} key={c.platform}>
@@ -182,12 +196,12 @@ export default function ReturnsCenterView(){
    <article className="panel"><span>PRAZOS VENCIDOS</span><strong>{dash(kpis.overdue)}</strong><small>pelo menos um prazo no passado</small></article>
    <article className="panel"><span>PRAZOS PRÓXIMOS</span><strong>{dash(kpis.dueSoon)}</strong><small>vencem em até 3 dias</small></article>
    <article className="panel"><span>A CONCILIAR FINANCEIRAMENTE</span><strong>{dash(kpis.withMoney)}</strong><small>tem valor/compensação, sem conferência interna ainda</small></article>
-   <article className="panel returns-kpi-money"><span>VALOR ENVOLVIDO</span><strong>{hasAnyConfirmedCoverage?Array.from(kpis.byCurrency.entries()).map(([cur,v])=>money(v,cur)).join(" + ")||money(0):"—"}</strong><small>soma do refund_amount informado pelo provedor</small></article>
+   <article className="panel returns-kpi-money"><span>VALOR ENVOLVIDO</span><strong>{hasAnyData?Array.from(kpis.byCurrency.entries()).map(([cur,v])=>money(v,cur)).join(" + ")||money(0):"—"}</strong><small>soma do refund_amount informado pelo provedor</small></article>
   </section>
 
   <section className="panel cmv-table returns-table">
    <div className="table-head"><strong>{filtered.length} caso(s)</strong><span>clique numa linha para ver detalhes</span></div>
-   <div className="cmv-columns returns-columns"><span>Marketplace</span><span>Pedido</span><span>Devolução</span><span>Status</span><span>Prazo mais próximo</span><span>Recebimento físico</span><span>Valor</span><span>Situação financeira</span><span>Última observação</span></div>
+   <div className="cmv-columns returns-columns"><span>Marketplace</span><span>Pedido</span><span>Devolução</span><span>Status</span><span>Prazo mais próximo</span><span>Recebimento físico (FG Auto Shop)</span><span>Checkpoint logístico (marketplace)</span><span>Valor</span><span>Situação financeira</span><span>Última observação</span></div>
    {loading?<div className="loading">Carregando…</div>
     :filtered.length?filtered.map(c=>{
      const nextDeadline=c.deadlines.map(d=>d.at).sort()[0]||null;
@@ -199,13 +213,15 @@ export default function ReturnsCenterView(){
       <span className="status-badge">{c.provider_status||"—"}</span>
       <span className={overdue?"returns-deadline overdue":"returns-deadline"}>{nextDeadline?fmtDate(nextDeadline):"—"}</span>
       <span className={`returns-physical physical-${c.physical_receipt.status}`}>{physicalLabel[c.physical_receipt.status]}</span>
+      <span>{logisticsCheckpointLabel[c.logistics_checkpoint.status||""]||"—"}</span>
       <span>{c.financial.refund_amount?money(Number(c.financial.refund_amount),c.financial.currency||"BRL"):"—"}</span>
       <span>{c.financial.seller_compensation||"—"}</span>
       <span>{fmtDate(c.observed_at)}</span>
      </button>;
     })
-    :hasAnyConfirmedCoverage?<div className="cmv-empty"><span>↩</span><strong>Nenhuma devolução encontrada com cobertura confirmada</strong><p>A consulta foi concluída no recorte atual e não retornou casos — isto é diferente de "consulta indisponível".</p></div>
-    :allUnavailable?<div className="cmv-empty"><span>⚠</span><strong>Integração indisponível</strong><p>Nenhum dos conectores retornou cobertura confirmada. Conecte as contas em Comercial → marketplaces antes de confiar neste painel.</p></div>
+    :allComplete?<div className="cmv-empty"><span>↩</span><strong>Nenhuma devolução encontrada com cobertura confirmada</strong><p>A consulta foi concluída no recorte atual, para {platformFilter==="todos"?"todas as plataformas selecionadas":"a plataforma selecionada"}, e não retornou casos — isto é diferente de "consulta indisponível" ou "cobertura incompleta".</p></div>
+    :allUnavailable?<div className="cmv-empty"><span>⚠</span><strong>Integração indisponível</strong><p>Nenhum dos conectores relevantes retornou cobertura confirmada. Conecte as contas em Comercial → marketplaces antes de confiar neste painel.</p></div>
+    :anyIncomplete?<div className="cmv-empty"><span>⚠</span><strong>Cobertura incompleta — não é possível confirmar ausência de devoluções</strong><p>Pelo menos uma plataforma selecionada está com cobertura parcial ou indisponível (ver painel de cobertura acima). Zero casos aqui NÃO significa zero devoluções reais — só que a consulta não terminou ou falhou parcialmente.</p></div>
     :<div className="cmv-empty"><span>⚠</span><strong>Erro de consulta</strong><p>Não foi possível confirmar se há devoluções — ver mensagens de erro acima.</p></div>}
   </section>
 
@@ -217,7 +233,8 @@ export default function ReturnsCenterView(){
      <div><span>Pacote/rastreio</span><strong>{detail.parcel_ids.join(", ")||"—"}</strong></div>
      <div><span>Status bruto do provedor</span><strong>{detail.provider_status||"—"}</strong></div>
      <div><span>Status logístico</span><strong>{detail.logistics_status||"—"}</strong></div>
-     <div><span>Recebimento físico</span><strong>{physicalLabel[detail.physical_receipt.status]}{detail.physical_receipt.evidence_ref?` (${detail.physical_receipt.evidence_ref})`:""}</strong></div>
+     <div><span>Recebimento físico (FG Auto Shop)</span><strong>{physicalLabel[detail.physical_receipt.status]}{detail.physical_receipt.evidence_ref?` (${detail.physical_receipt.evidence_ref})`:""}</strong></div>
+     <div><span>Checkpoint logístico (marketplace)</span><strong>{logisticsCheckpointLabel[detail.logistics_checkpoint.status||""]||"—"}{detail.logistics_checkpoint.source_field?` (${detail.logistics_checkpoint.source_field})`:""}</strong></div>
      <div><span>Conciliação financeira interna</span><strong>{detail.financial.reconciled===null?"ainda não conferida":detail.financial.reconciled?"conciliado":"pendente"}</strong></div>
      <div><span>Valor do reembolso</span><strong>{detail.financial.refund_amount?money(Number(detail.financial.refund_amount),detail.financial.currency||"BRL"):"—"}</strong></div>
      <div><span>Compensação ao vendedor</span><strong>{detail.financial.seller_compensation||"—"}</strong></div>
@@ -233,4 +250,9 @@ export default function ReturnsCenterView(){
 
 const physicalLabel:Record<ReturnCase["physical_receipt"]["status"],string>={
  unknown:"Desconhecido",pending_confirmation:"Pendente",confirmed:"Confirmado",disputed:"Em disputa",
+};
+// Rótulos do checkpoint logístico informado pelo marketplace/operador — nunca confundir com
+// physicalLabel acima (recebimento físico é interno, este é externo/logístico).
+const logisticsCheckpointLabel:Record<string,string>={
+ pending_inbound:"Pendente de entrada no CD",inbound:"Chegou no CD do marketplace",rejected:"Rejeitado no CD",cancelled:"Cancelado",
 };

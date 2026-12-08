@@ -53,13 +53,34 @@ test('mapShopeeReturn nunca inventa dado ausente (currency/refund vazios viram n
 
 // Campos is_arrived_at_warehouse/validation_type documentados em
 // open.shopee.com/documents/v2/v2.returns.get_return_list (Update Log 2025-11-28).
-test('mapShopeeReturn só afirma recebimento físico com validation_type=warehouse_validation e is_arrived_at_warehouse=3 (Inbound)', () => {
+//
+// CORREÇÃO (revisão ChatGPT Work, 08/12/2026, item 4): a versão anterior deste teste cobrava que
+// physical_receipt.status refletisse is_arrived_at_warehouse — exatamente o erro apontado pela
+// revisão (chegada ao centro logístico da Shopee != recebimento físico pela FG Auto Shop, que
+// não tem hoje nenhum mecanismo de confirmação interna). Agora physical_receipt.status fica
+// SEMPRE "unknown" vindo da Shopee, e o sinal de checkpoint logístico migra pro campo separado
+// logistics_checkpoint — nunca confundidos.
+test('mapShopeeReturn nunca afirma recebimento físico pela FG Auto Shop a partir de checkpoint logístico da Shopee', () => {
  const base = {return_sn: 'X2', status: 'ACCEPTED', validation_type: 'warehouse_validation'};
- assert.equal(mapShopeeReturn({...base, is_arrived_at_warehouse: 3}, 'S').physical_receipt.status, 'confirmed');
- assert.equal(mapShopeeReturn({...base, is_arrived_at_warehouse: 1}, 'S').physical_receipt.status, 'pending_confirmation');
- assert.equal(mapShopeeReturn({...base, is_arrived_at_warehouse: 2}, 'S').physical_receipt.status, 'disputed');
- // seller_validation (sem conferência de armazém) nunca afirma recebimento, mesmo com o campo presente
+ for (const arrived of [1, 2, 3, 4]) {
+  assert.equal(mapShopeeReturn({...base, is_arrived_at_warehouse: arrived}, 'S').physical_receipt.status, 'unknown');
+ }
  assert.equal(mapShopeeReturn({return_sn: 'X3', status: 'ACCEPTED', validation_type: 'seller_validation', is_arrived_at_warehouse: 3}, 'S').physical_receipt.status, 'unknown');
+});
+
+test('mapShopeeReturn expõe o checkpoint logístico da Shopee separado do recebimento físico interno', () => {
+ const base = {return_sn: 'X2', status: 'ACCEPTED', validation_type: 'warehouse_validation'};
+ assert.equal(mapShopeeReturn({...base, is_arrived_at_warehouse: 3}, 'S').logistics_checkpoint.status, 'inbound');
+ assert.equal(mapShopeeReturn({...base, is_arrived_at_warehouse: 1}, 'S').logistics_checkpoint.status, 'pending_inbound');
+ assert.equal(mapShopeeReturn({...base, is_arrived_at_warehouse: 2}, 'S').logistics_checkpoint.status, 'rejected');
+ assert.equal(mapShopeeReturn({...base, is_arrived_at_warehouse: 4}, 'S').logistics_checkpoint.status, 'cancelled');
+ // seller_validation (sem conferência de armazém) não tem checkpoint, mesmo com o campo presente
+ assert.equal(mapShopeeReturn({return_sn: 'X3', status: 'ACCEPTED', validation_type: 'seller_validation', is_arrived_at_warehouse: 3}, 'S').logistics_checkpoint.status, null);
+});
+
+test('mapShopeeReturn remove PII do comprador (user.email/username/portrait) do raw exposto na interface', () => {
+ const c = mapShopeeReturn({return_sn: 'X4', status: 'ACCEPTED', user: {username: 'comprador1', email: 'comprador1@example.com', portrait: 'https://example.com/p.jpg'}}, 'S');
+ assert.equal(c.raw.user, undefined);
 });
 
 // Exemplo real do doc oficial (developers.mercadolivre.com.br/pt-br/gerenciar-reclamacoes)

@@ -324,7 +324,7 @@
 .returns-filters{grid-template-columns:1fr 1fr 1.3fr 1fr 1.2fr 1.2fr 1.4fr auto}
 .returns-kpis{grid-template-columns:repeat(4,1fr)}
 .returns-kpi-money strong{font-size:16px}
-.returns-columns{grid-template-columns:.7fr 1fr 1fr .9fr 1.1fr 1fr .9fr 1.1fr 1fr;min-width:1180px}
+.returns-columns{grid-template-columns:.7fr 1fr 1fr .9fr 1.1fr 1fr 1fr .9fr 1.1fr 1fr;min-width:1320px}
 .returns-table .returns-row{width:100%;background:#fff;border:0;border-bottom:1px solid var(--border);text-align:left;cursor:pointer;font:inherit;color:inherit}
 .returns-table .returns-row:hover{background:#f7fafc}
 .returns-deadline.overdue{color:#c0392b;font-weight:800}
