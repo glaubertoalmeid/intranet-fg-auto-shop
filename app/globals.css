@@ -306,3 +306,43 @@
 .leads-webhook-body code{background:#f4f7fb;padding:2px 6px;border-radius:5px;font-size:11px}
 .leads-webhook-body ol{padding-left:18px}
 .leads-webhook-body li{margin-bottom:4px}
+
+/* Central de Devoluções (FG-CL-004, Missão 3) */
+.returns-area{max-width:1320px}
+.returns-dev-toggle{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.returns-last-sync{font-size:9px;color:var(--muted);align-self:center;margin-right:4px}
+.secondary.active{background:#fff4d9;border-color:#e0bb55;color:#7a5900}
+.returns-sim-flag{font-size:9px;font-weight:800;letter-spacing:.04em;background:#fff4d9;color:#7a5900;border:1px solid #e0bb55;border-radius:12px;padding:5px 10px}
+.returns-coverage{display:grid;gap:8px;margin-bottom:14px}
+.returns-coverage-row{display:flex;gap:12px;align-items:flex-start;background:#fff;border:1px solid var(--border);border-radius:10px;padding:12px 14px}
+.returns-coverage-row.status-complete{border-color:#a9ddc2;background:#f2fbf6}
+.returns-coverage-row.status-partial{border-color:#f3e3ad;background:#fffaf0}
+.returns-coverage-row.status-unavailable{border-color:#f6cdd0;background:#fdf4f4}
+.returns-coverage-row strong{display:block;font-size:11px}
+.returns-coverage-row span{display:block;font-size:10px;color:var(--muted);margin-top:2px}
+.returns-coverage-row ul{margin:6px 0 0;padding-left:16px;font-size:9px;color:#8a7350}
+.returns-filters{grid-template-columns:1fr 1fr 1.3fr 1fr 1.2fr 1.2fr 1.4fr auto}
+.returns-kpis{grid-template-columns:repeat(4,1fr)}
+.returns-kpi-money strong{font-size:16px}
+.returns-columns{grid-template-columns:.7fr 1fr 1fr .9fr 1.1fr 1fr .9fr 1.1fr 1fr;min-width:1180px}
+.returns-table .returns-row{width:100%;background:#fff;border:0;border-bottom:1px solid var(--border);text-align:left;cursor:pointer;font:inherit;color:inherit}
+.returns-table .returns-row:hover{background:#f7fafc}
+.returns-deadline.overdue{color:#c0392b;font-weight:800}
+.returns-physical{font-size:9px!important;font-weight:800;border-radius:10px;padding:3px 7px;display:inline-block!important;width:max-content}
+.physical-unknown{background:#f0f3f7;color:#66758a}
+.physical-pending_confirmation{background:#fff4d9;color:#986900}
+.physical-confirmed{background:#e8f8f0;color:#16834e}
+.physical-disputed{background:#fdecec;color:#c0392b}
+.returns-detail-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.returns-detail-grid>div{background:#f5f8fb;border:1px solid #e5ebf3;border-radius:9px;padding:11px}
+.returns-detail-grid span{display:block;font-size:8px;color:#718096;font-weight:700;text-transform:uppercase;margin-bottom:5px}
+.returns-detail-grid strong{display:block;font-size:12px;word-break:break-word}
+.returns-detail-deadlines{border-top:1px solid var(--border);padding-top:12px;margin-bottom:12px}
+.returns-detail-deadlines strong{display:block;font-size:11px;margin-bottom:6px}
+.returns-detail-deadlines ul{margin:0;padding-left:18px;font-size:11px;color:#44536a}
+.returns-detail-raw{margin-top:10px}
+.returns-detail-raw summary{cursor:pointer;font-size:10px;font-weight:800;color:#1265b3}
+.returns-detail-raw pre{max-height:260px;overflow:auto;background:#0d1b2e;color:#dbeafe;border-radius:8px;padding:12px;font-size:10px;margin-top:8px}
+.returns-detail-note{font-size:9px;color:var(--muted);margin-top:10px;line-height:1.5}
+@media(max-width:1100px){.returns-filters{grid-template-columns:repeat(2,1fr)}.returns-kpis{grid-template-columns:repeat(2,1fr)}.returns-detail-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:700px){.returns-kpis{grid-template-columns:1fr}.returns-detail-grid{grid-template-columns:1fr}}

@@ -51,6 +51,17 @@ test('mapShopeeReturn nunca inventa dado ausente (currency/refund vazios viram n
  assert.equal(c.deadlines.length, 0);
 });
 
+// Campos is_arrived_at_warehouse/validation_type documentados em
+// open.shopee.com/documents/v2/v2.returns.get_return_list (Update Log 2025-11-28).
+test('mapShopeeReturn só afirma recebimento físico com validation_type=warehouse_validation e is_arrived_at_warehouse=3 (Inbound)', () => {
+ const base = {return_sn: 'X2', status: 'ACCEPTED', validation_type: 'warehouse_validation'};
+ assert.equal(mapShopeeReturn({...base, is_arrived_at_warehouse: 3}, 'S').physical_receipt.status, 'confirmed');
+ assert.equal(mapShopeeReturn({...base, is_arrived_at_warehouse: 1}, 'S').physical_receipt.status, 'pending_confirmation');
+ assert.equal(mapShopeeReturn({...base, is_arrived_at_warehouse: 2}, 'S').physical_receipt.status, 'disputed');
+ // seller_validation (sem conferência de armazém) nunca afirma recebimento, mesmo com o campo presente
+ assert.equal(mapShopeeReturn({return_sn: 'X3', status: 'ACCEPTED', validation_type: 'seller_validation', is_arrived_at_warehouse: 3}, 'S').physical_receipt.status, 'unknown');
+});
+
 // Exemplo real do doc oficial (developers.mercadolivre.com.br/pt-br/gerenciar-reclamacoes)
 const mlClaim = {
  id: 5256749420, resource_id: 2000007819609432, status: 'closed', type: 'mediations',

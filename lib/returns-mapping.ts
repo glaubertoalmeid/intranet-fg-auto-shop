@@ -29,6 +29,20 @@ export function mapShopeeReturn(raw:AnyRecord,shopId:string,observedAt=new Date(
   {at:iso(raw.return_seller_due_date),actor:"seller" as const,kind:"return_seller_due_date",source_field:"return_seller_due_date"},
   {at:iso(raw.due_date),actor:"seller" as const,kind:"due_date",source_field:"due_date"},
  ].filter((d):d is {at:string;actor:"buyer"|"seller";kind:string;source_field:string}=>Boolean(d.at));
+ // Recebimento físico: só é seguro afirmar quando validation_type="warehouse_validation" e a
+ // Shopee informa explicitamente is_arrived_at_warehouse (1 Pending Inbound, 2 Rejected,
+ // 3 Inbound, 4 Cancelled — enum documentado, não inferido). Para validation_type=
+ // "seller_validation" a API não dá nenhum sinal de recebimento físico — fica "unknown" por
+ // não ter como confirmar, não por omissão nossa.
+ const arrivedAtWarehouse=num(raw.is_arrived_at_warehouse);
+ const physicalReceiptStatus:"unknown"|"pending_confirmation"|"confirmed"|"disputed"=
+  text(raw.validation_type)!=="warehouse_validation"?"unknown"
+  :arrivedAtWarehouse===3?"confirmed"
+  :arrivedAtWarehouse===1?"pending_confirmation"
+  :arrivedAtWarehouse===2?"disputed"
+  :"unknown";
+ const physicalReceiptEvidence=text(raw.validation_type)==="warehouse_validation"&&arrivedAtWarehouse
+  ?`is_arrived_at_warehouse=${arrivedAtWarehouse}`:null;
  return {
   case_key:`shopee:${shopId}:${returnSn}`,
   platform:"shopee",account_id:shopId,return_id:returnSn,
@@ -38,7 +52,7 @@ export function mapShopeeReturn(raw:AnyRecord,shopId:string,observedAt=new Date(
   logistics_status:raw.needs_logistics===true?"needs_logistics":raw.needs_logistics===false?"not_needed":null,
   in_transit:null,
   deadlines,
-  physical_receipt:{status:"unknown",confirmed_at:null,evidence_ref:null},
+  physical_receipt:{status:physicalReceiptStatus,confirmed_at:null,evidence_ref:physicalReceiptEvidence},
   financial:{
    currency:text(raw.currency)||null,
    refund_amount:raw.refund_amount!=null?String(raw.refund_amount):null,
