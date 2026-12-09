@@ -16,6 +16,7 @@ import ReturnsCenterView from "./ReturnsCenterView";
 // acessível sem o parâmetro explícito. Remover depois da aprovação de Glauber.
 import ReturnsCenterOptionA from "./ReturnsCenterOptionA";
 import ReturnsCenterOptionB from "./ReturnsCenterOptionB";
+import { Icon, type IconName } from "../lib/icons";
 
 type Task = { id:number; title:string; detail:string; priority:string; due_date:string; completed:number; created_by:string; assigned_user_id:number|null; assigned_name:string|null; assigned_email:string|null };
 type TeamMember = { id:number; name:string; username:string };
@@ -25,22 +26,25 @@ type AuthUser = { id:number; name:string; username:string; role:"master"|"user";
 type ManagedUser = AuthUser & { active:number; created_at:string; reset_requested_at:string|null };
 type Section = "painel" | "calendario" | "tarefas" | "materiais" | "preco_ecommerce" | "anuncios" | "cnpj" | "relatorios_cmv" | "comercial" | "atendimentos" | "devolucoes" | "produtos" | "compras" | "inteligencia_comercial" | "usuarios";
 
+// Ícones SVG (revisão ChatGPT Work, 08/12/2026) — mesmo conjunto de traçados do protótipo
+// FG-DESIGN-SYSTEM-V1 (ver lib/icons.tsx), mapeados ao melhor equivalente semântico disponível
+// nesse conjunto; nenhum link, permissão ou módulo foi reorganizado, só o glifo trocado.
 const nav = [
-  { id:"painel" as Section, icon:"▦", label:"Painel inicial" },
-  { id:"calendario" as Section, icon:"□", label:"Datas e campanhas" },
-  { id:"tarefas" as Section, icon:"✓", label:"Tarefas" },
-  { id:"materiais" as Section, icon:"▣", label:"Materiais e Drives" },
-  { id:"preco_ecommerce" as Section, icon:"⚙", label:"Configuração de preços" },
-  { id:"anuncios" as Section, icon:"▤", label:"Catálogo de Anúncios" },
-  { id:"cnpj" as Section, icon:"⌕", label:"Consulta de CNPJ" },
-  { id:"relatorios_cmv" as Section, icon:"▥", label:"Rentabilidade e CMV" },
-  { id:"comercial" as Section, icon:"↗", label:"Comercial" },
-  { id:"atendimentos" as Section, icon:"☍", label:"Atendimentos e Leads" },
-  { id:"devolucoes" as Section, icon:"↩", label:"Central de Devoluções" },
-  { id:"produtos" as Section, icon:"⬡", label:"Produtos e Estoque" },
-  { id:"compras" as Section, icon:"⇪", label:"Compras" },
-  { id:"inteligencia_comercial" as Section, icon:"◈", label:"Inteligência Comercial" },
-  { id:"usuarios" as Section, icon:"♙", label:"Usuários e acessos" },
+  { id:"painel" as Section, icon:"home" as IconName, label:"Painel inicial" },
+  { id:"calendario" as Section, icon:"target" as IconName, label:"Datas e campanhas" },
+  { id:"tarefas" as Section, icon:"clock" as IconName, label:"Tarefas" },
+  { id:"materiais" as Section, icon:"folder" as IconName, label:"Materiais e Drives" },
+  { id:"preco_ecommerce" as Section, icon:"tag" as IconName, label:"Configuração de preços" },
+  { id:"anuncios" as Section, icon:"layers" as IconName, label:"Catálogo de Anúncios" },
+  { id:"cnpj" as Section, icon:"search" as IconName, label:"Consulta de CNPJ" },
+  { id:"relatorios_cmv" as Section, icon:"chart" as IconName, label:"Rentabilidade e CMV" },
+  { id:"comercial" as Section, icon:"money" as IconName, label:"Comercial" },
+  { id:"atendimentos" as Section, icon:"chat" as IconName, label:"Atendimentos e Leads" },
+  { id:"devolucoes" as Section, icon:"return" as IconName, label:"Central de Devoluções" },
+  { id:"produtos" as Section, icon:"box" as IconName, label:"Produtos e Estoque" },
+  { id:"compras" as Section, icon:"cart" as IconName, label:"Compras" },
+  { id:"inteligencia_comercial" as Section, icon:"settings" as IconName, label:"Inteligência Comercial" },
+  { id:"usuarios" as Section, icon:"users" as IconName, label:"Usuários e acessos" },
 ];
 
 const formatDate = (date:string) => date ? new Intl.DateTimeFormat("pt-BR", {day:"2-digit", month:"short"}).format(new Date(date + "T12:00:00")) : "Sem prazo";
@@ -139,7 +143,7 @@ export default function Intranet() {
       <div className="brand"><img className="brand-logo" src="/logo-fg-auto-header.png" alt="FG Auto — Distribuidora Car Care"/><span className="brand-app-label">INTRANET</span></div>
       <button className="sidebar-collapse-btn" onClick={toggleCollapsed} title={collapsed?"Abrir barra lateral":"Fechar barra lateral"}>{collapsed?"⇥":"⇤"}<span className="nav-label">{collapsed?"Abrir barra lateral":"Fechar barra lateral"}</span></button>
       <nav>
-        {permittedNav.map(n=><button key={n.id} className={section===n.id?"nav-item active":"nav-item"} onClick={()=>{setSection(n.id);setMenuOpen(false)}} title={n.label}><span>{n.icon}</span><span className="nav-label">{n.label}</span></button>)}
+        {permittedNav.map(n=><button key={n.id} className={section===n.id?"nav-item active":"nav-item"} onClick={()=>{setSection(n.id);setMenuOpen(false)}} title={n.label}><span className="nav-icon"><Icon name={n.icon}/></span><span className="nav-label">{n.label}</span></button>)}
         {can("operacional")&&<>
         <a className="nav-item shop-link external-first" href="https://loja.fgauto.com.br/" target="_blank" rel="noopener noreferrer" title="Loja FG Auto"><span>↗</span><span className="nav-label">Loja FG Auto</span></a>
         <a className="nav-item marketplace-link" href="https://fgautos.lojavirtualnuvem.com.br/admin/dashboard" target="_blank" rel="noopener noreferrer" title="Admin Nuvemshop"><span className="market-badge nuvem">N</span><span className="nav-label">Admin Nuvemshop</span></a>
