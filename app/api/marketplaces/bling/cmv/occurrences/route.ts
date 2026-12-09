@@ -3,29 +3,41 @@ import {requirePermission} from "../../../../../../lib/auth";
 import {logAudit} from "../../../../../../lib/audit";
 import {getSupabase} from "../../../../../../lib/supabase";
 import {detectOccurrences} from "../../../../../../lib/cmv-intelligence";
+import {syncCmvOccurrences,updateCmvOccurrence} from "../../../../../../lib/cmv-occurrences-store";
 import {loadCmvItems,type CmvQueryFilters} from "../route";
 
 const isDate=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v);
 const VALID_STATUS=["aberta","em_investigacao","aprovada","rejeitada","resolvida"];
+const VALID_CLASSIFICATION=["negativa_confirmada","negativa_provisoria","abaixo_piso","abaixo_ideal","custo_ausente","custo_estimado","taxa_pendente","inconsistencia_financeira","recorrencia_sku_canal"];
+const MAX_NOTE_LEN=2000,MAX_PAGE_SIZE=200,DEFAULT_PAGE_SIZE=100;
 
 /** FG-CL-005 Entrega 2 — fila operacional de investigação (persistida em Supabase,
- *  tabela cmv_occurrences). GET lista/filtra; POST roda a inteligência financeira
- *  (lib/cmv-intelligence.ts) sobre o período/filtros pedidos e grava/atualiza a fila sem
- *  nunca sobrescrever status/responsável já definidos por um humano; PATCH é a única
- *  rota que muda status/responsável, sempre com trilha de histórico + audit_log. */
+ *  tabela cmv_occurrences). GET lista/filtra (paginado); POST roda a inteligência financeira
+ *  (lib/cmv-intelligence.ts) e grava/atualiza a fila via lib/cmv-occurrences-store.ts (RPC
+ *  transacional com fallback) sem nunca sobrescrever status/responsável já definidos por um
+ *  humano; PATCH é a única rota que muda status/responsável, sempre com trilha de
+ *  histórico + audit_log. */
+
 export async function GET(request:Request){
  try{
   await requirePermission("relatorios_cmv");
   const url=new URL(request.url);
   const status=url.searchParams.get("status")||"",classification=url.searchParams.get("classification")||"",sku=url.searchParams.get("sku")||"",channel=url.searchParams.get("channel")||"";
-  let query=getSupabase().from("cmv_occurrences").select("*").order("updated_at",{ascending:false}).limit(500);
+  if(status&&!VALID_STATUS.includes(status))return NextResponse.json({error:"Status inválido."},{status:400});
+  if(classification&&!VALID_CLASSIFICATION.includes(classification))return NextResponse.json({error:"Classificação inválida."},{status:400});
+  if(sku.length>200)return NextResponse.json({error:"SKU/produto informado é longo demais."},{status:400});
+  const limitParam=Number(url.searchParams.get("limit"));
+  const offsetParam=Number(url.searchParams.get("offset"));
+  const limit=Number.isFinite(limitParam)&&limitParam>0?Math.min(limitParam,MAX_PAGE_SIZE):DEFAULT_PAGE_SIZE;
+  const offset=Number.isFinite(offsetParam)&&offsetParam>0?offsetParam:0;
+  let query=getSupabase().from("cmv_occurrences").select("*",{count:"exact"}).order("updated_at",{ascending:false}).range(offset,offset+limit-1);
   if(status)query=query.eq("status",status);
   if(classification)query=query.eq("classification",classification);
   if(sku)query=query.ilike("sku",`%${sku}%`);
   if(channel)query=query.eq("channel",channel);
-  const {data,error}=await query;
+  const {data,error,count}=await query;
   if(error)throw new Error(error.message);
-  return NextResponse.json({items:data||[]});
+  return NextResponse.json({items:data||[],total:count??null,limit,offset});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível carregar a fila de investigação."},{status:500})}
 }
 
@@ -43,36 +55,10 @@ export async function POST(request:Request){
   }
 
   const supabase=getSupabase();
-  const dedupKeys=candidates.map(c=>c.dedupKey);
-  const {data:existingRows,error:fetchError}=await supabase.from("cmv_occurrences").select("*").in("dedup_key",dedupKeys);
-  if(fetchError)throw new Error(fetchError.message);
-  const existingByKey=new Map((existingRows||[]).map(r=>[r.dedup_key as string,r as Record<string,unknown>]));
-
-  const nowIso=new Date().toISOString();
-  let created=0,updated=0;
-  const upsertRows=candidates.map(c=>{
-   const existing=existingByKey.get(c.dedupKey);
-   if(existing){
-    updated++;
-    const history=[...(Array.isArray(existing.history)?existing.history as unknown[]:[]),{at:nowIso,event:"redetectada",by:user.name,note:"Condição ainda presente na sincronização mais recente — status e responsável preservados."}];
-    // Nunca sobrescreve status/responsible aqui — só a evidência/diagnóstico/janela mudam
-    // quando a inteligência financeira roda de novo; quem decide o status é a pessoa (PATCH).
-    return {...existing,evidence:c.evidence,diagnosis:c.diagnosis,suggested_action:c.suggestedAction,data_source:c.dataSource,occurrences_count:(Number(existing.occurrences_count)||1)+1,last_seen_at:nowIso,updated_at:nowIso,period_start:c.periodStart,period_end:c.periodEnd,history};
-   }
-   created++;
-   return {
-    dedup_key:c.dedupKey,classification:c.classification,severity:c.severity,sku:c.sku,product_name:c.productName,channel:c.channel,
-    channel_order_ref:c.channelOrderRef,data_source:c.dataSource,evidence:c.evidence,diagnosis:c.diagnosis,diagnosis_confidence:"hipotese",
-    suggested_action:c.suggestedAction,status:"aberta",responsible:"",
-    history:[{at:nowIso,event:"criada",by:user.name,note:"Detectada automaticamente pela inteligência financeira — hipótese a investigar, não diagnóstico confirmado."}],
-    occurrences_count:1,first_seen_at:nowIso,last_seen_at:nowIso,period_start:c.periodStart,period_end:c.periodEnd,created_by:user.name,updated_at:nowIso,
-   };
-  });
-
-  const {error:upsertError}=await supabase.from("cmv_occurrences").upsert(upsertRows,{onConflict:"dedup_key"});
-  if(upsertError)throw new Error(upsertError.message);
-  await logAudit({user:user.name,action:"cmv.occurrences_sync",target:`${from}..${to}`,detail:`${created} nova(s), ${updated} atualizada(s) de ${candidates.length} detectada(s)`});
-  return NextResponse.json({ok:true,created,updated,total:candidates.length});
+  const syncRunId=crypto.randomUUID();
+  const {created,updated,total,viaRpc}=await syncCmvOccurrences(supabase,candidates,user.name,syncRunId);
+  await logAudit({user:user.name,action:"cmv.occurrences_sync",target:`${from}..${to}`,detail:`${created} nova(s), ${updated} atualizada(s) de ${total} detectada(s)${viaRpc?"":" (fallback: RPC transacional ainda não aplicada)"}`});
+  return NextResponse.json({ok:true,created,updated,total,viaRpc});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível atualizar a fila de investigação."},{status:500})}
 }
 
@@ -82,24 +68,21 @@ export async function PATCH(request:Request){
   const body=await request.json().catch(()=>({})) as Record<string,unknown>;
   const id=Number(body.id);
   if(!id)return NextResponse.json({error:"Informe o id."},{status:400});
-  const supabase=getSupabase();
-  const {data:existing,error:fetchError}=await supabase.from("cmv_occurrences").select("*").eq("id",id).single();
-  if(fetchError||!existing)return NextResponse.json({error:"Ocorrência não encontrada."},{status:404});
-  const updates:Record<string,unknown>={updated_at:new Date().toISOString()};
-  const noteParts:string[]=[];
+  let status:string|null=null;
   if(body.status!==undefined){
-   const next=String(body.status);
-   if(!VALID_STATUS.includes(next))return NextResponse.json({error:"Status inválido."},{status:400});
-   updates.status=next;noteParts.push(`status: ${existing.status} → ${next}`);
+   status=String(body.status);
+   if(!VALID_STATUS.includes(status))return NextResponse.json({error:"Status inválido."},{status:400});
   }
-  if(body.responsible!==undefined){updates.responsible=String(body.responsible).trim();noteParts.push(`responsável: ${updates.responsible||"(removido)"}`);}
-  if(typeof body.note==="string"&&body.note.trim())noteParts.push(body.note.trim());
-  if(!noteParts.length)return NextResponse.json({error:"Nenhuma alteração informada."},{status:400});
-  const history=[...(Array.isArray(existing.history)?existing.history as unknown[]:[]),{at:updates.updated_at,event:"atualizada",by:user.name,note:noteParts.join(" · ")}];
-  updates.history=history;
-  const {error}=await supabase.from("cmv_occurrences").update(updates).eq("id",id);
-  if(error)throw new Error(error.message);
-  await logAudit({user:user.name,action:"cmv.occurrence_update",target:String(id),detail:noteParts.join(" · ")});
+  const responsible=body.responsible!==undefined?String(body.responsible).trim():null;
+  const note=typeof body.note==="string"?body.note.trim():null;
+  if(responsible&&responsible.length>200)return NextResponse.json({error:"Nome do responsável é longo demais (máx. 200 caracteres)."},{status:400});
+  if(note&&note.length>MAX_NOTE_LEN)return NextResponse.json({error:`Nota é longa demais (máx. ${MAX_NOTE_LEN} caracteres).`},{status:400});
+  if(status===null&&responsible===null&&!note)return NextResponse.json({error:"Nenhuma alteração informada."},{status:400});
+
+  const result=await updateCmvOccurrence(getSupabase(),id,{status,responsible,actor:user.name,note});
+  if(result.notFound)return NextResponse.json({error:"Ocorrência não encontrada."},{status:404});
+  if(result.noChange)return NextResponse.json({error:"Nenhuma alteração informada."},{status:400});
+  await logAudit({user:user.name,action:"cmv.occurrence_update",target:String(id),detail:[status?`status → ${status}`:"",responsible!==null?`responsável → ${responsible||"(removido)"}`:"",note||""].filter(Boolean).join(" · ")});
   return NextResponse.json({ok:true});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível atualizar a ocorrência."},{status:500})}
 }

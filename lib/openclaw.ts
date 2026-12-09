@@ -23,6 +23,18 @@ export function verifyOpenClawRequest(request:Request):boolean{
  return header.slice(prefix.length)===secret;
 }
 
+/** FG-CL-005 Entrega 2.1 — lista de agentes autorizados, fixa no código (não um segredo —
+ *  não provisionado via wrangler secret). Antes desta etapa, o campo `agent` do corpo da
+ *  requisição era aceito como texto livre e só usado para rotular o histórico — qualquer
+ *  chamador com o Bearer válido podia se identificar como qualquer nome. Agora a identidade
+ *  é vinculada à autenticação: o Bearer só prova "é um chamador autorizado do contrato
+ *  OpenClaw", a allow-list abaixo é quem decide quais identidades esse chamador pode assumir.
+ *  Adicionar um novo agente exige mudança de código revisada, não um campo de formulário. */
+const ALLOWED_OPENCLAW_AGENTS=["pantera","senhor_barriga"];
+export function isAllowedOpenClawAgent(agent:string):boolean{
+ return ALLOWED_OPENCLAW_AGENTS.includes(agent.trim().toLowerCase());
+}
+
 /** Protege contra duplicidade: o mesmo agente reenviando a nota idêntica mais recente
  *  (reentrega de fila, retry de rede etc.) não deve virar uma segunda entrada no histórico.
  *  Só compara com a ÚLTIMA entrada — notas antigas iguais (ex.: recorrência real, dias depois)

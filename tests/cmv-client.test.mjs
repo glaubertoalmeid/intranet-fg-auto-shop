@@ -9,6 +9,7 @@ import {
 import {detectOccurrences} from "../lib/cmv-intelligence.ts";
 import {createRequestSequencer} from "../lib/request-sequencer.ts";
 import {isDuplicateOpenClawNote} from "../lib/openclaw.ts";
+import {suggestedListPrice} from "../lib/pricing-engine.ts";
 
 const cfg={margin_min:10,margin_ideal:15};
 
@@ -325,14 +326,48 @@ test("detectOccurrences: abaixo do piso e abaixo da meta ideal nunca se misturam
  assert.ok(ideal.some(o=>o.classification==="abaixo_ideal"));
  assert.ok(!ideal.some(o=>o.classification==="abaixo_piso"));
 });
-test("detectOccurrences: recorrência por SKU/canal só aparece com 3+ ocorrências de risco no período, nunca com 1 ou 2",()=>{
+test("detectOccurrences: recorrência por SKU/canal só aparece com 3+ PEDIDOS DISTINTOS de risco no período, nunca com 1 ou 2",()=>{
  const two=[
-  baseIntelItem({item_id:"i1",marginStatus:"abaixo_piso"}),
-  baseIntelItem({item_id:"i2",marginStatus:"abaixo_piso"}),
+  baseIntelItem({sale_id:"s1",item_id:"i1",marginStatus:"abaixo_piso"}),
+  baseIntelItem({sale_id:"s2",item_id:"i1",marginStatus:"abaixo_piso"}),
  ];
  assert.ok(!detectOccurrences(two,opts).some(o=>o.classification==="recorrencia_sku_canal"));
- const three=[...two,baseIntelItem({item_id:"i3",marginStatus:"abaixo_piso"})];
+ const three=[...two,baseIntelItem({sale_id:"s3",item_id:"i1",marginStatus:"abaixo_piso"})];
  assert.ok(detectOccurrences(three,opts).some(o=>o.classification==="recorrencia_sku_canal"));
+});
+test("detectOccurrences: recorrência conta PEDIDOS distintos, nunca linhas de item — múltiplas linhas do mesmo pedido (ex.: kit expandido) não inflam o contador",()=>{
+ // 3 linhas de item, mas todas do MESMO pedido (sale_id "s1") — é 1 pedido, não 3.
+ const sameSaleThreeLines=[
+  baseIntelItem({sale_id:"s1",item_id:"i1",marginStatus:"abaixo_piso"}),
+  baseIntelItem({sale_id:"s1",item_id:"i2",marginStatus:"abaixo_piso"}),
+  baseIntelItem({sale_id:"s1",item_id:"i3",marginStatus:"abaixo_piso"}),
+ ];
+ assert.ok(!detectOccurrences(sameSaleThreeLines,opts).some(o=>o.classification==="recorrencia_sku_canal"));
+ const [occ]=detectOccurrences(sameSaleThreeLines,opts).filter(o=>o.classification==="recorrencia_sku_canal");
+ assert.equal(occ,undefined);
+});
+test("detectOccurrences: recorrência — diagnóstico e evidência reportam o número de PEDIDOS distintos",()=>{
+ const items=[
+  baseIntelItem({sale_id:"s1",item_id:"i1",marginStatus:"abaixo_piso"}),
+  baseIntelItem({sale_id:"s2",item_id:"i1",marginStatus:"abaixo_piso"}),
+  baseIntelItem({sale_id:"s3",item_id:"i1",marginStatus:"abaixo_piso"}),
+  baseIntelItem({sale_id:"s3",item_id:"i2",marginStatus:"abaixo_piso"}), // 2ª linha do pedido s3 — não deve virar um 4º pedido
+ ];
+ const [occ]=detectOccurrences(items,opts).filter(o=>o.classification==="recorrencia_sku_canal");
+ assert.ok(occ);
+ assert.ok(occ.diagnosis.includes("3 pedidos distintos"));
+ assert.equal(occ.evidence.find(e=>e.label==="Pedidos distintos afetados no período")?.value,"3");
+});
+test("detectOccurrences: recorrência — dedupKey NÃO inclui o período, pra janelas sobrepostas/diferentes se fundirem na mesma ocorrência",()=>{
+ const items=[
+  baseIntelItem({sale_id:"s1",item_id:"i1",marginStatus:"abaixo_piso"}),
+  baseIntelItem({sale_id:"s2",item_id:"i1",marginStatus:"abaixo_piso"}),
+  baseIntelItem({sale_id:"s3",item_id:"i1",marginStatus:"abaixo_piso"}),
+ ];
+ const [janela1]=detectOccurrences(items,{periodStart:"2026-11-01",periodEnd:"2026-12-09",dataSource:"bling_cmv_sync"}).filter(o=>o.classification==="recorrencia_sku_canal");
+ const [janela2]=detectOccurrences(items,{periodStart:"2026-11-15",periodEnd:"2026-12-20",dataSource:"bling_cmv_sync"}).filter(o=>o.classification==="recorrencia_sku_canal");
+ assert.ok(janela1&&janela2);
+ assert.equal(janela1.dedupKey,janela2.dedupKey);
 });
 test("detectOccurrences: dedupKey por pedido é estável (mesmo sale_id+item_id+classificação gera a mesma chave)",()=>{
  const item=baseIntelItem({marginStatus:"negativa",costConfidence:"confirmado"});
@@ -363,6 +398,27 @@ test("isDuplicateOpenClawNote: só compara com a ÚLTIMA entrada — nota igual 
   {at:"2026-12-05T10:00:00.000Z",event:"nota_openclaw",by:"openclaw:pantera",note:"nota intermediária"},
  ];
  assert.equal(isDuplicateOpenClawNote(history,"pantera","recorrência antiga"),false);
+});
+
+test("suggestedListPrice: preço de tabela sobe o líquido pelo fator do desconto (nunca soma sobre o custo)",()=>{
+ // líquido 150, desconto médio 10% -> tabela = 150/0.9 = 166,67 (arredondado pra cima)
+ assert.equal(suggestedListPrice(150,0.10),166.67);
+});
+test("suggestedListPrice: desconto zero devolve o próprio líquido (sem distorção)",()=>{
+ assert.equal(suggestedListPrice(100,0),100);
+});
+test("suggestedListPrice: desconto maior gera preço de tabela proporcionalmente maior, não aditivo sobre custo",()=>{
+ // Confirma a correção do bug: 20% de desconto sobre um líquido de 200 exige tabela de 250,
+ // nunca 200 + (custo*0.2) — o preço de tabela nunca depende do custo, só do líquido-alvo.
+ assert.equal(suggestedListPrice(200,0.20),250);
+});
+test("suggestedListPrice: rejeita taxa de desconto inválida (negativa ou >=100%)",()=>{
+ assert.throws(()=>suggestedListPrice(100,-0.1));
+ assert.throws(()=>suggestedListPrice(100,1));
+});
+test("suggestedListPrice: rejeita preço líquido inválido",()=>{
+ assert.throws(()=>suggestedListPrice(0,0.1));
+ assert.throws(()=>suggestedListPrice(-10,0.1));
 });
 
 test("createRequestSequencer: descarta resposta de token obsoleto",()=>{

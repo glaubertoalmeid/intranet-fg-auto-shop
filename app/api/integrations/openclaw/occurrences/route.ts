@@ -1,7 +1,12 @@
 import {NextResponse} from "next/server";
-import {verifyOpenClawRequest,isDuplicateOpenClawNote} from "../../../../../lib/openclaw";
+import {verifyOpenClawRequest,isAllowedOpenClawAgent} from "../../../../../lib/openclaw";
 import {logAudit} from "../../../../../lib/audit";
 import {getSupabase} from "../../../../../lib/supabase";
+import {appendOpenClawNote} from "../../../../../lib/cmv-occurrences-store";
+
+const VALID_STATUS=["aberta","em_investigacao","aprovada","rejeitada","resolvida"];
+const VALID_CLASSIFICATION=["negativa_confirmada","negativa_provisoria","abaixo_piso","abaixo_ideal","custo_ausente","custo_estimado","taxa_pendente","inconsistencia_financeira","recorrencia_sku_canal"];
+const MAX_FIELD_LEN=2000,MAX_PAGE_SIZE=200,DEFAULT_PAGE_SIZE=100;
 
 /** FG-CL-005 Entrega 2 — contrato de integração com o OpenClaw (agentes Pantera e Senhor
  *  Barriga). Ver docs/CONTRATO-OPENCLAW.md para o contrato completo (payloads, exemplos,
@@ -19,12 +24,18 @@ export async function GET(request:Request){
  try{
   const url=new URL(request.url);
   const status=url.searchParams.get("status")||"",classification=url.searchParams.get("classification")||"";
-  let query=getSupabase().from("cmv_occurrences").select("*").order("updated_at",{ascending:false}).limit(500);
+  if(status&&!VALID_STATUS.includes(status))return NextResponse.json({error:"Status inválido."},{status:400});
+  if(classification&&!VALID_CLASSIFICATION.includes(classification))return NextResponse.json({error:"Classificação inválida."},{status:400});
+  const limitParam=Number(url.searchParams.get("limit"));
+  const offsetParam=Number(url.searchParams.get("offset"));
+  const limit=Number.isFinite(limitParam)&&limitParam>0?Math.min(limitParam,MAX_PAGE_SIZE):DEFAULT_PAGE_SIZE;
+  const offset=Number.isFinite(offsetParam)&&offsetParam>0?offsetParam:0;
+  let query=getSupabase().from("cmv_occurrences").select("*",{count:"exact"}).order("updated_at",{ascending:false}).range(offset,offset+limit-1);
   if(status)query=query.eq("status",status);
   if(classification)query=query.eq("classification",classification);
-  const {data,error}=await query;
+  const {data,error,count}=await query;
   if(error)throw new Error(error.message);
-  return NextResponse.json({items:data||[]});
+  return NextResponse.json({items:data||[],total:count??null,limit,offset});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível carregar as ocorrências."},{status:500})}
 }
 
@@ -33,29 +44,24 @@ export async function POST(request:Request){
  try{
   const body=await request.json().catch(()=>({})) as Record<string,unknown>;
   const id=Number(body.id);
-  const agent=String(body.agent||"").trim();
+  const agentRaw=String(body.agent||"").trim();
   const note=String(body.note||"").trim();
   const diagnosis=typeof body.diagnosis==="string"?body.diagnosis.trim():"";
   const suggestedAction=typeof body.suggestedAction==="string"?body.suggestedAction.trim():"";
-  if(!id)return NextResponse.json({error:"Informe o id da ocorrência."},{status:400});
-  if(!agent)return NextResponse.json({error:"Informe o agente (ex.: pantera, senhor_barriga)."},{status:400});
+  if(!id||!Number.isFinite(id))return NextResponse.json({error:"Informe o id da ocorrência."},{status:400});
+  if(!agentRaw)return NextResponse.json({error:"Informe o agente (ex.: pantera, senhor_barriga)."},{status:400});
+  if(!isAllowedOpenClawAgent(agentRaw))return NextResponse.json({error:`Agente "${agentRaw}" não está na lista de agentes autorizados deste contrato.`},{status:403});
   if(!note&&!diagnosis&&!suggestedAction)return NextResponse.json({error:"Informe nota, diagnóstico ou sugestão."},{status:400});
+  for(const [field,value] of [["note",note],["diagnosis",diagnosis],["suggestedAction",suggestedAction]] as const){
+   if(value.length>MAX_FIELD_LEN)return NextResponse.json({error:`Campo "${field}" é longo demais (máx. ${MAX_FIELD_LEN} caracteres).`},{status:400});
+  }
+  const agent=agentRaw.toLowerCase();
 
-  const supabase=getSupabase();
-  const {data:existing,error:fetchError}=await supabase.from("cmv_occurrences").select("*").eq("id",id).single();
-  if(fetchError||!existing)return NextResponse.json({error:"Ocorrência não encontrada."},{status:404});
-
-  const nowIso=new Date().toISOString();
   const parts=[note,diagnosis?`diagnóstico sugerido: ${diagnosis}`:"",suggestedAction?`ação sugerida: ${suggestedAction}`:""].filter(Boolean);
   const noteText=parts.join(" · ");
-  const existingHistory=Array.isArray(existing.history)?existing.history as {by?:string;note?:string}[]:[];
-  if(isDuplicateOpenClawNote(existingHistory,agent,noteText)){
-   return NextResponse.json({ok:true,duplicate:true});
-  }
-  const history=[...existingHistory,{at:nowIso,event:"nota_openclaw",by:`openclaw:${agent}`,note:noteText}];
-  // Status e responsável NUNCA são tocados aqui — só o histórico ganha a nota auditável.
-  const {error}=await supabase.from("cmv_occurrences").update({history,updated_at:nowIso}).eq("id",id);
-  if(error)throw new Error(error.message);
+  const result=await appendOpenClawNote(getSupabase(),id,`openclaw:${agent}`,noteText);
+  if(result.notFound)return NextResponse.json({error:"Ocorrência não encontrada."},{status:404});
+  if(result.duplicate)return NextResponse.json({ok:true,duplicate:true});
   await logAudit({user:`openclaw:${agent}`,action:"cmv.occurrence_openclaw_note",target:String(id),detail:noteText});
   return NextResponse.json({ok:true});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível registrar a nota."},{status:500})}

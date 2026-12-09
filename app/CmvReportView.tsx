@@ -21,7 +21,8 @@ type Report={products:Product[];productsByChannel:ProductByChannel[];items:Item[
 type OccurrenceEvidence={label:string;value:string};
 type OccurrenceHistory={at:string;event:string;by:string;note:string};
 type Occurrence={id:number;dedup_key:string;classification:string;severity:"alta"|"media"|"baixa";sku:string;product_name:string;channel:string;channel_order_ref:string;data_source:string;evidence:OccurrenceEvidence[];diagnosis:string;diagnosis_confidence:string;suggested_action:string;status:string;responsible:string;history:OccurrenceHistory[];occurrences_count:number;first_seen_at:string;last_seen_at:string;period_start:string|null;period_end:string|null;created_by:string;updated_at:string};
-type SimResult={ok?:boolean;salePrice?:number;profit?:number;margin?:number;fee?:number;note?:string;error?:string;limitation?:boolean;productFound?:boolean};
+type SimAssumptions={costSource:string;dimsSource:string;packagingCostIsZeroAssumed:boolean;extraCostIsZeroAssumed:boolean;rateConfigUpdatedAt:string|null;rateConfigUpdatedBy:string|null;rateConfigIsDefault:boolean};
+type SimResult={ok?:boolean;salePrice?:number;profit?:number;margin?:number;fee?:number;note?:string;error?:string;limitation?:boolean;productFound?:boolean;listPriceSuggested?:number|null;assumptions?:SimAssumptions};
 type MarginConfig={channel:string;tax_rate:number;margin_min:number;margin_ideal:number;active:boolean};
 type Dre={receitaBruta:number;impostosVendas:number;receitaLiquida:number;cmv:number;lucroBruto:number;comissaoFrete:number;despesasOperacionais:number;resultadoOperacional:number;receitasFinanceiras:number;despesasFinanceiras:number;resultadoFinanceiro:number;resultadoAntesNaoOp:number;receitasNaoOperacionais:number;despesasNaoOperacionais:number;resultadoNaoOperacional:number;resultadoAntesImpostoLucro:number;impostosSobreLucro:number;lucroLiquido:number;margemLiquida:number;categorias:{linha:string;categoria:string;total:number}[];semCategoria:{count:number;total:number};foraDre:number;totalLancamentosDespesas:number};
 type View="visao_geral"|"pedidos"|"produtos"|"alertas"|"dre"|"regras";
@@ -548,8 +549,20 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
    </div>
    {(o.channel.toLowerCase().includes("shopee")||o.channel.toLowerCase().includes("mercado"))&&<div style={{marginTop:14}}>
     <button className="secondary" disabled={simBusy} onClick={()=>simulatePrice(o)}>{simBusy?"Simulando…":"Simular reajuste de preço"}</button>
-    {simResult&&(simResult.limitation||simResult.error?<p className="rentab-diagnosis">{simResult.error}</p>:<div className="line"><span>Preço sugerido</span><b>{money(simResult.salePrice||0)}</b></div>)}
-    {simResult&&!simResult.limitation&&!simResult.error&&<><div className="line"><span>Lucro estimado</span><b>{money(simResult.profit||0)}</b></div><div className="line"><span>Margem estimada</span><b>{pct((simResult.margin||0)*100)}</b></div><p className="muted">{simResult.note}</p></>}
+    {simResult&&(simResult.limitation||simResult.error?<p className="rentab-diagnosis">{simResult.error}</p>:<div className="line"><span>Preço líquido simulado (estimativa, não garantia)</span><b>{money(simResult.salePrice||0)}</b></div>)}
+    {simResult&&!simResult.limitation&&!simResult.error&&<>
+     <div className="line"><span>Lucro estimado</span><b>{money(simResult.profit||0)}</b></div>
+     <div className="line"><span>Margem estimada</span><b>{pct((simResult.margin||0)*100)}</b></div>
+     {simResult.listPriceSuggested!=null&&<div className="line"><span>Preço de tabela sugerido (absorve o desconto médio)</span><b>{money(simResult.listPriceSuggested)}</b></div>}
+     {simResult.assumptions&&<p className="muted">
+      Custo: {simResult.assumptions.costSource==="informado_manualmente"?"informado manualmente":simResult.assumptions.costSource==="catalogo_sincronizado_bling"?"catálogo sincronizado do Bling":"indisponível"}
+      {" · "}Peso/dimensões: {simResult.assumptions.dimsSource==="informado_manualmente"?"informados manualmente":simResult.assumptions.dimsSource==="catalogo_sincronizado_bling_parcial_ou_completo"?"catálogo sincronizado do Bling":"indisponíveis"}
+      {simResult.assumptions.packagingCostIsZeroAssumed?" · custo de embalagem NÃO confirmado (assumido R$ 0,00)":""}
+      {simResult.assumptions.extraCostIsZeroAssumed?" · custo extra NÃO confirmado (assumido R$ 0,00)":""}
+      {" · "}Taxas: {simResult.assumptions.rateConfigIsDefault?"valores padrão de fábrica (nunca configurados em Configuração de preços)":simResult.assumptions.rateConfigUpdatedAt?`configuradas por ${simResult.assumptions.rateConfigUpdatedBy||"—"} em ${new Date(simResult.assumptions.rateConfigUpdatedAt).toLocaleString("pt-BR")}`:"—"}
+     </p>}
+     <p className="muted">{simResult.note}</p>
+    </>}
    </div>}
    {o.history?.length>0&&<div style={{marginTop:14}}><b>Histórico</b>{o.history.slice().reverse().map((h,i)=><div className="line" key={i}><span>{dt(h.at)} · {h.by}</span><b>{h.event}{h.note?` — ${h.note}`:""}</b></div>)}</div>}
   </>})()}</div></section>

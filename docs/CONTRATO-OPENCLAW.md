@@ -1,6 +1,9 @@
 # Contrato de integração — OpenClaw (Pantera / Senhor Barriga)
 
 FG-CL-005 Entrega 2, item 5. Versão 1 — leitura + anotação auditável, sem alteração comercial.
+Atualizado na Entrega 2.1, item 3 (segurança): identidade do agente agora é restrita a uma
+allow-list no servidor (não mais texto livre), GET é paginado, e campos de texto têm limite de
+tamanho. Ver seções "Autenticação" e "Endpoints" abaixo para o que mudou.
 
 ## Escopo desta etapa
 
@@ -37,6 +40,14 @@ Authorization: Bearer <OPENCLAW_API_KEY>
   `401 Não autorizado.`.
 - Não há sessão, cookie ou OAuth nesta etapa — é deliberadamente o mecanismo mais simples que já
   existe no projeto, reaproveitado em vez de criado do zero.
+- **Entrega 2.1**: o Bearer prova só "é um chamador autorizado deste contrato" — ele não prova
+  por si só qual agente está chamando. A identidade do agente (`by: "openclaw:<agent>"` gravado no
+  histórico e no `audit_log`) é vinculada a uma allow-list fixa no código
+  (`lib/openclaw.ts`'s `isAllowedOpenClawAgent`: `pantera`, `senhor_barriga`), não mais ao texto
+  livre do campo `agent` do corpo. Isso foi decidido explicitamente para não exigir provisionar
+  uma credencial por agente em produção (proibido pela OS) — adicionar um 3º agente autorizado
+  exige uma mudança de código revisada, não um campo de formulário. Um `agent` fora da lista
+  recebe `403`.
 
 ## Base URL
 
@@ -47,20 +58,23 @@ Authorization: Bearer <OPENCLAW_API_KEY>
 
 ### `GET /api/integrations/openclaw/occurrences`
 
-Lista as ocorrências da fila, mais recentes primeiro (até 500 por chamada).
+Lista as ocorrências da fila, mais recentes primeiro, **paginada** (Entrega 2.1 — antes retornava
+até 500 de uma vez, sem paginação).
 
 Query params (opcionais, combináveis):
 
 | Param | Valores |
 |---|---|
-| `status` | `aberta` \| `em_investigacao` \| `aprovada` \| `rejeitada` \| `resolvida` |
-| `classification` | `negativa_confirmada` \| `negativa_provisoria` \| `abaixo_piso` \| `abaixo_ideal` \| `custo_ausente` \| `custo_estimado` \| `taxa_pendente` \| `inconsistencia_financeira` \| `recorrencia_sku_canal` |
+| `status` | `aberta` \| `em_investigacao` \| `aprovada` \| `rejeitada` \| `resolvida` — valor fora da lista recebe `400` |
+| `classification` | `negativa_confirmada` \| `negativa_provisoria` \| `abaixo_piso` \| `abaixo_ideal` \| `custo_ausente` \| `custo_estimado` \| `taxa_pendente` \| `inconsistencia_financeira` \| `recorrencia_sku_canal` — valor fora da lista recebe `400` |
+| `limit` | inteiro > 0, máx. 200; padrão 100 |
+| `offset` | inteiro >= 0; padrão 0 |
 
 Exemplo:
 
 ```bash
 curl -H "Authorization: Bearer $OPENCLAW_API_KEY" \
-  "https://intranet-fg-auto-shop.glaubertoalmeid.workers.dev/api/integrations/openclaw/occurrences?status=aberta"
+  "https://intranet-fg-auto-shop.glaubertoalmeid.workers.dev/api/integrations/openclaw/occurrences?status=aberta&limit=50&offset=0"
 ```
 
 Resposta `200`:
@@ -93,9 +107,15 @@ Resposta `200`:
       "created_by": "Teste Dev",
       "updated_at": "2026-12-09T14:19:00.000Z"
     }
-  ]
+  ],
+  "total": 9,
+  "limit": 100,
+  "offset": 0
 }
 ```
+
+`total` é a contagem total de linhas que casam com o filtro (não só as retornadas nesta página) —
+use com `limit`/`offset` para paginar o restante.
 
 `diagnosis_confidence` é **sempre** `"hipotese"` nesta versão — mesmo para a classificação
 `negativa_confirmada`, que só confirma o número da margem (custo confirmado, sem taxa pendente),
@@ -120,22 +140,30 @@ Corpo:
 ```
 
 - `id` (obrigatório): id numérico da ocorrência (de um `GET` anterior).
-- `agent` (obrigatório): identificador do agente — `pantera`, `senhor_barriga` ou outro nome curto.
-  Usado para rotular a entrada no histórico (`by: "openclaw:<agent>"`) e na auditoria
-  (`audit_log`, ação `cmv.occurrence_openclaw_note`).
+- `agent` (obrigatório): **precisa estar na allow-list do servidor** (`pantera` ou
+  `senhor_barriga`, nesta etapa — ver "Autenticação" acima). Usado para rotular a entrada no
+  histórico (`by: "openclaw:<agent>"`) e na auditoria (`audit_log`, ação
+  `cmv.occurrence_openclaw_note`).
 - Pelo menos um de `note`, `diagnosis`, `suggestedAction` é obrigatório.
+- `note`, `diagnosis` e `suggestedAction` têm limite de **2000 caracteres cada** (Entrega 2.1);
+  acima disso a requisição é rejeitada com `400` antes de tocar no banco.
 
 **Proteção contra duplicidade**: se a nota (`note`+`diagnosis`+`suggestedAction` concatenados) for
 idêntica à última entrada de histórico já registrada pelo mesmo `agent` nessa ocorrência, a rota
 não cria uma segunda entrada — responde `200 {"ok": true, "duplicate": true}` sem escrever no
 banco. Só a última entrada é comparada: uma recorrência real do mesmo texto dias depois (após
-outras entradas no meio) é registrada normalmente, nunca descartada como duplicata.
+outras entradas no meio) é registrada normalmente, nunca descartada como duplicata. Na Entrega 2.1
+essa checagem passou a rodar sob lock de linha no Postgres (`fn_append_cmv_occurrence_note`, ver
+`supabase/migrations/20261209160000_cmv_occurrences_concurrency_and_security.sql` — **ainda não
+aplicada em produção**); até a aplicação, a rota usa o mesmo caminho em JavaScript de antes
+(idêntico em comportamento, não em atomicidade sob concorrência real).
 
 Resposta `200`: `{"ok": true}` (ou `{"ok": true, "duplicate": true}` quando a nota foi ignorada por já
 estar registrada).
 
-Erros: `400` (id/agent ausente, ou nenhum dos três campos de conteúdo preenchido), `401` (bearer
-inválido), `404` (ocorrência não encontrada), `500` (falha de banco).
+Erros: `400` (id/agent/conteúdo ausente, ou campo de texto acima de 2000 caracteres), `401` (bearer
+inválido), `403` (agente fora da allow-list), `404` (ocorrência não encontrada), `500` (falha de
+banco).
 
 Exemplo:
 

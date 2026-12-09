@@ -81,25 +81,34 @@ const RECURRENCE_THRESHOLD=3;
  *  o que custaria sub-requisições extras no Worker sem necessidade). Documentado como
  *  limitação explícita no contrato de entrega — nunca apresentado como histórico completo. */
 function recurrenceOccurrences(items:IntelItem[],opts:{periodStart:string;periodEnd:string;dataSource:string}):OccurrenceCandidate[]{
- const groups=new Map<string,{sku:string;productName:string;channel:string;count:number;affectedRevenue:number}>();
+ // Conta PEDIDOS distintos (sale_id), nunca linhas de item — um mesmo pedido pode ter mais
+ // de uma linha do mesmo SKU/canal (ex.: kit expandido em componentes) e isso não deve inflar
+ // o contador de recorrência como se fossem pedidos diferentes.
+ const groups=new Map<string,{sku:string;productName:string;channel:string;orderIds:Set<string>;affectedRevenue:number}>();
  for(const item of items){
   if(!(isConfirmedLoss(item)||isBelowFloor(item)))continue;
   const key=`${item.sku}|${item.channel}`;
-  const g=groups.get(key)||{sku:item.sku,productName:item.product_name,channel:item.channel,count:0,affectedRevenue:0};
-  g.count++;g.affectedRevenue+=item.revenue;
+  const g=groups.get(key)||{sku:item.sku,productName:item.product_name,channel:item.channel,orderIds:new Set<string>(),affectedRevenue:0};
+  g.orderIds.add(item.sale_id);g.affectedRevenue+=item.revenue;
   groups.set(key,g);
  }
  const out:OccurrenceCandidate[]=[];
  for(const g of groups.values()){
-  if(g.count<RECURRENCE_THRESHOLD)continue;
+  const orderCount=g.orderIds.size;
+  if(orderCount<RECURRENCE_THRESHOLD)continue;
   out.push({
-   dedupKey:`recorrencia_sku_canal:${g.sku}:${g.channel}:${opts.periodStart}:${opts.periodEnd}`,
+   // dedupKey NÃO inclui o período (diferente de uma versão anterior que incluía) — duas
+   // janelas de data diferentes (mesmo sobrepostas) sobre o mesmo SKU/canal recorrente devem
+   // se fundir na mesma ocorrência, nunca virar linhas duplicadas. O período efetivamente
+   // analisado continua registrado nas colunas period_start/period_end (atualizadas a cada
+   // redetecção pelo merge em app/api/.../occurrences/route.ts), só não faz parte da chave.
+   dedupKey:`recorrencia_sku_canal:${g.sku}:${g.channel}`,
    classification:"recorrencia_sku_canal",severity:SEVERITY.recorrencia_sku_canal,
    sku:g.sku,productName:g.productName,channel:g.channel,channelOrderRef:"",dataSource:opts.dataSource,
    periodStart:opts.periodStart,periodEnd:opts.periodEnd,
-   diagnosis:`${g.count} pedidos deste SKU neste canal, no período analisado, com prejuízo ou margem abaixo do piso — padrão recorrente, não um caso isolado.`,
+   diagnosis:`${orderCount} pedidos distintos deste SKU neste canal, no período analisado, com prejuízo ou margem abaixo do piso — padrão recorrente, não um caso isolado.`,
    suggestedAction:"Investigar preço/custo estrutural deste SKU no canal (não só o pedido individual).",
-   evidence:[{label:"Pedidos afetados no período",value:String(g.count)},{label:"Receita afetada",value:money(g.affectedRevenue)}],
+   evidence:[{label:"Pedidos distintos afetados no período",value:String(orderCount)},{label:"Receita afetada",value:money(g.affectedRevenue)}],
   });
  }
  return out;

@@ -53,3 +53,16 @@ export function calculatePrice(b:Record<string,unknown>,c:PriceConfig){
  if(!choices.length)throw new Error('Nenhum preço válido nas faixas configuradas.');
  return choices.sort((a,b)=>a.salePrice-b.salePrice)[0];
 }
+
+/** Nova função, NÃO uma alteração de calculatePrice — calculatePrice continua ignorando
+ *  desconto por completo. Um desconto médio histórico incide sobre o PREÇO DE VENDA (o que
+ *  o comprador paga a menos no checkout), nunca sobre o custo — por isso não deve ser somado
+ *  como custo extra (erro que existia antes desta função: `extraCost+=cost*avgDiscountRate`
+ *  subestima o impacto real, pois o preço de venda é sempre maior que o custo puro). Dado o
+ *  salePrice líquido (pós-desconto, alvo de margem) já calculado por calculatePrice, devolve
+ *  o preço de TABELA que, após aplicar esse desconto médio no checkout, resulta nesse líquido. */
+export function suggestedListPrice(netSalePrice:number,avgDiscountRate:number):number{
+ if(!Number.isFinite(netSalePrice)||netSalePrice<=0)throw new Error('Preço líquido inválido.');
+ if(!Number.isFinite(avgDiscountRate)||avgDiscountRate<0||avgDiscountRate>=1)throw new Error('Taxa de desconto inválida.');
+ return Math.ceil((netSalePrice/(1-avgDiscountRate))*100)/100;
+}
