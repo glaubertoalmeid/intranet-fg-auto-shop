@@ -305,4 +305,58 @@
 .leads-webhook-body{padding:14px 20px;font-size:12px;color:var(--muted)}
 .leads-webhook-body code{background:#f4f7fb;padding:2px 6px;border-radius:5px;font-size:11px}
 .leads-webhook-body ol{padding-left:18px}
+
+/* Central de Rentabilidade e Repasse (FG-CL-005, Entrega 1) — bloco próprio, não
+   reaproveitado de outro módulo. .page-full remove o teto de 1440px só pra esta tela
+   (aplicado condicionalmente em Intranet.tsx); .rentab-area afrouxa o teto adicional de
+   1250px que .cmv-area já impõe por cima disso. */
+.page.page-full{max-width:none}
+.rentab-area{max-width:1600px}
+.margin-pill.desconhecida{background:#eef1f5;color:#5b6b80}
+.rentab-provisional{display:inline-block;margin-top:2px;padding:2px 6px;border-radius:10px;font-weight:800;font-size:7px;background:#fff4d9;color:#9a6b00}
+.rentab-qualitative{font-size:14px!important}
+
+.rentab-hero{display:flex;align-items:center;gap:16px;background:linear-gradient(120deg,var(--navy),#123a63);color:#fff;border-radius:14px;padding:22px 24px;margin-bottom:16px}
+.rentab-hero-icon{width:46px;height:46px;border-radius:12px;background:#ffffff1a;display:grid;place-items:center;flex:none}
+.rentab-hero-text{flex:1}
+.rentab-hero-text h2{margin:0;font-size:19px;letter-spacing:-.02em}
+.rentab-hero-text p{margin:4px 0 0;font-size:11px;color:#c3d4e8}
+.rentab-hero-flag{border:0;border-radius:9px;background:#ffffff22;color:#fff;font-size:10px;font-weight:800;padding:9px 14px;white-space:nowrap;cursor:pointer}
+.rentab-hero-flag:hover{background:#ffffff38}
+
+.rentab-kpi-group{margin-bottom:18px}
+.rentab-kpi-group h3{font-size:11px;letter-spacing:.06em;color:#44536a;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.rentab-kpi-group h3 small{font-size:9px;font-weight:600;color:var(--muted);text-transform:none;letter-spacing:0}
+.rentab-risk-grid{grid-template-columns:repeat(5,1fr)}
+.rentab-kpi-tile{text-align:left;cursor:pointer;border:1px solid var(--border);transition:box-shadow .15s}
+.rentab-kpi-tile:hover{box-shadow:0 6px 18px #20314a14}
+.rentab-kpi-tile.disabled{cursor:default;opacity:.7}
+.rentab-kpi-tile.risk strong{color:#c33}
+.rentab-kpi-tile.risk.disabled strong{color:#8290a3}
+
+.rentab-sync-panel{padding:4px 0 16px}
+.rentab-source-list{display:grid;gap:10px;padding:14px 20px}
+.rentab-source-row{display:grid;grid-template-columns:auto 110px 140px 1fr;align-items:center;gap:10px;font-size:10px}
+.rentab-source-row strong{font-size:11px}
+.rentab-source-row small{color:var(--muted)}
+.rentab-source-dot{width:9px;height:9px;border-radius:50%}
+.rentab-source-dot.tone-good{background:var(--green)}
+.rentab-source-dot.tone-warning{background:#d99a2b}
+.rentab-source-dot.tone-critical{background:var(--red)}
+.rentab-source-dot.tone-neutral{background:#b7c2d0}
+.rentab-source-note{color:#c33!important}
+
+.rentab-chip-row{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
+.rentab-chip{border:1px solid var(--border);background:#fff;border-radius:999px;padding:7px 13px;font-size:9px;font-weight:800;color:#66758a;cursor:pointer}
+.rentab-chip.active{background:#0d213b;color:#fff;border-color:#0d213b}
+
+.rentab-sortable-head span{cursor:pointer;user-select:none}
+.rentab-head-actions{display:flex;align-items:center;gap:12px}
+.rentab-toggle{display:flex;align-items:center;gap:6px;font-size:9px;font-weight:800;color:#66758a}
+.rentab-toggle input{width:auto}
+.rentab-by-channel-head{grid-template-columns:1.8fr .9fr .5fr 1fr 1fr 1fr .7fr .7fr}
+.rentab-diagnosis{font-size:9px;color:#7b674e}
+
+@media(max-width:1100px){.rentab-risk-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:700px){.rentab-hero{flex-wrap:wrap}.rentab-source-row{grid-template-columns:auto 1fr;grid-template-areas:"dot name" ". state" ". note"}}
 .leads-webhook-body li{margin-bottom:4px}

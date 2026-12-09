@@ -1,8 +1,12 @@
 import {NextResponse} from "next/server";
 import {requirePermission} from "../../../../../lib/auth";
-import {blingApi} from "../../../../../lib/bling";
+import {blingApi,getBlingConfig} from "../../../../../lib/bling";
+import {getShopeeConfig} from "../../../../../lib/shopee";
+import {getMercadoLivreConfig} from "../../../../../lib/mercado-livre";
 import {logAudit} from "../../../../../lib/audit";
 import {fetchAllRows,getSupabase} from "../../../../../lib/supabase";
+import {getRuntimeDb} from "../../../../../db/runtime";
+import {costConfidence,marginStatusOf,marginConfidenceOf,consolidateBySkuChannel,classifySourceStatus} from "../../../../../lib/cmv-client";
 
 type AnyRecord=Record<string,unknown>;
 const record=(v:unknown):AnyRecord=>v&&typeof v==="object"&&!Array.isArray(v)?v as AnyRecord:{};
@@ -189,9 +193,16 @@ export async function POST(request:Request){
   const user=await requirePermission("relatorios_cmv");
   const body=await request.json().catch(()=>({})) as {from?:string;to?:string};
   const now=new Date(),to=isDate(body.to||"")?body.to!:now.toISOString().slice(0,10),fallback=new Date(now.getTime()-31*86400000).toISOString().slice(0,10),from=isDate(body.from||"")?body.from!:fallback;
-  const result=await syncSalesRange(from,to);
-  await logAudit({user:user.name,action:"cmv.sync",target:`${from}..${to}`,detail:`${result.newSales} venda(s) nova(s), ${result.items} item(ns)${result.truncated?` · ${result.remaining} venda(s) restando, clique em Sincronizar de novo`:""}${result.failed.length?` · falhou: ${result.failed.map(f=>`#${f.saleId} (${f.error})`).join(", ")}`:""}`});
-  return NextResponse.json({ok:true,...result,from,to});
+  try{
+   const result=await syncSalesRange(from,to);
+   const coverage=result.truncated?"[cobertura:parcial]":"[cobertura:completa]";
+   await logAudit({user:user.name,action:"cmv.sync",target:`${from}..${to}`,detail:`${result.newSales} venda(s) nova(s), ${result.items} item(ns)${result.truncated?` · ${result.remaining} venda(s) restando, clique em Sincronizar de novo`:""}${result.failed.length?` · falhou: ${result.failed.map(f=>`#${f.saleId} (${f.error})`).join(", ")}`:""} ${coverage}`});
+   return NextResponse.json({ok:true,...result,from,to});
+  }catch(error){
+   const message=error instanceof Error?error.message:"Não foi possível sincronizar as vendas.";
+   await logAudit({user:user.name,action:"cmv.sync_error",target:"bling",detail:message});
+   return NextResponse.json({error:message},{status:500});
+  }
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível sincronizar as vendas."},{status:500})}
 }
 
@@ -253,9 +264,11 @@ export async function GET(request:Request){
    // no cálculo de "Resultado" (lucro real), nunca no "Repasse".
    const cmv=num(row.quantity)*num(row.cost),netPayout=num(row.revenue)-commission-freight-discount,result=netPayout-tax-cmv;
    const margin=row.revenue?result/row.revenue*100:0;
-   const marginStatus:"critical"|"warning"|"good"=margin<num(cfg.margin_min)?"critical":margin<num(cfg.margin_ideal)?"warning":"good";
+   const confidence=costConfidence(num(row.cost),Boolean(row.cost_estimated));
+   const marginStatus=marginStatusOf(margin,{margin_min:num(cfg.margin_min),margin_ideal:num(cfg.margin_ideal)},confidence);
    const feesPending=commission===0&&freight===0&&/shopee/i.test(row.channel);
-   return {sale_id:row.sale_id,item_id:row.item_id,channel_order_ref:row.channel_order_ref,sale_date:row.sale_date,channel:row.channel,product_name:row.product_name,sku:row.sku,quantity:row.quantity,revenue:num(row.revenue),cost:cmv,commission,freight,discount,tax,netPayout,result,margin,marginStatus,feesPending};
+   const marginConfidence=marginConfidenceOf(confidence,feesPending);
+   return {sale_id:row.sale_id,item_id:row.item_id,channel_order_ref:row.channel_order_ref,sale_date:row.sale_date,channel:row.channel,product_name:row.product_name,sku:row.sku,quantity:row.quantity,revenue:num(row.revenue),cost:cmv,commission,freight,discount,tax,netPayout,result,margin,marginStatus,costConfidence:confidence,marginConfidence,feesPending};
   // Ordena por data e, dentro do mesmo dia, mantém os itens de um mesmo pedido juntos
   // (sale_id) em vez de intercalar com itens de outro pedido só porque caíram na mesma
   // data — e dentro do pedido preserva a ordem original dos itens (item_id).
@@ -273,10 +286,39 @@ export async function GET(request:Request){
   });
   const distinct=(col:"channel"|"brand"|"category"|"seller")=>[...new Set(periodRows.map(r=>r[col]).filter(Boolean))].sort();
 
+  // Granularidade adicional (SKU + canal) pedida na revisão — calculada à parte do
+  // agregado `products` acima, que continua exatamente como estava (contrato preservado).
+  const productsByChannel=consolidateBySkuChannel(rows);
+  const skuCount=new Set(rows.map(r=>r.sku).filter(Boolean)).size;
+
+  // Última tentativa/sucesso/falha por fonte (Bling, Shopee, Mercado Livre), lido do mesmo
+  // D1 audit_log já usado pela Inteligência Comercial — nunca classifica uma sincronização
+  // parcial como sucesso integral (ver classifySourceStatus em lib/cmv-client.ts).
+  const auditDb=getRuntimeDb();
+  const lastRun=async(action:string,target?:string)=>{
+   const row=target
+    ?await auditDb.prepare("SELECT created_at,detail FROM audit_log WHERE action=? AND target=? ORDER BY id DESC LIMIT 1").bind(action,target).first<{created_at:string;detail:string}>()
+    :await auditDb.prepare("SELECT created_at,detail FROM audit_log WHERE action=? ORDER BY id DESC LIMIT 1").bind(action).first<{created_at:string;detail:string}>();
+   return row||null;
+  };
+  const [blingCfg,shopeeCfg,mlCfg]=await Promise.all([getBlingConfig(),getShopeeConfig(),getMercadoLivreConfig()]);
+  const [blingSuccess,blingFailure,shopeeSuccess,shopeeFailure,mlSuccess,mlFailure]=await Promise.all([
+   lastRun("cmv.sync"),lastRun("cmv.sync_error","bling"),
+   lastRun("cmv.shopee_fees_sync"),lastRun("cmv.sync_error","shopee"),
+   lastRun("cmv.ml_status_check"),lastRun("cmv.sync_error","mercado_livre"),
+  ]);
+  const syncStatus={
+   bling:classifySourceStatus({connected:Boolean(blingCfg.accessToken&&blingCfg.refreshToken),lastSuccess:blingSuccess,lastFailure:blingFailure}),
+   shopee:classifySourceStatus({connected:Boolean(shopeeCfg.accessToken&&shopeeCfg.refreshToken),lastSuccess:shopeeSuccess,lastFailure:shopeeFailure}),
+   mercado_livre:classifySourceStatus({connected:Boolean(mlCfg.accessToken&&mlCfg.refreshToken),lastSuccess:mlSuccess,lastFailure:mlFailure}),
+  };
+
   return NextResponse.json({
-   products,totals:{...totals,margin:totals.revenue?totals.profit/totals.revenue*100:0},
-   items,ordersTotals:{...ordersTotals,orderCount,ticketMedio:orderCount?ordersTotals.revenue/orderCount:0,margin:ordersTotals.revenue?ordersTotals.result/ordersTotals.revenue*100:0},
+   products,productsByChannel,totals:{...totals,margin:totals.revenue?totals.profit/totals.revenue*100:0},
+   items,itemCount:items.length,skuCount,
+   ordersTotals:{...ordersTotals,orderCount,ticketMedio:orderCount?ordersTotals.revenue/orderCount:0,margin:ordersTotals.revenue?ordersTotals.result/ordersTotals.revenue*100:0},
    filters:{channels:distinct("channel"),brands:distinct("brand"),categories:distinct("category"),sellers:distinct("seller")},
+   syncStatus,
   });
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível carregar o relatório."},{status:500})}
 }
