@@ -8,7 +8,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
  nextMlPage, mergeMlPages, nextShopeePage, mergeShopeePages, synthesizeUnavailableCoverage, isCaseOpen, MAX_PAGES_PER_PLATFORM,
+ isOverdueForSeller, isDueSoonForSeller, isUrgentForSeller, financialState, financialLabel, financialTone, createRequestSequencer,
 } from '../lib/returns-client.ts';
+
+const DAY = 86400000;
+const NOW = Date.parse('2026-12-09T12:00:00.000Z');
+// Fábrica mínima de ReturnCase — só os campos que isOverdueForSeller/isDueSoonForSeller/
+// financialState realmente leem, pra cada teste focar só no que está variando.
+const caseWith = ({platform = 'shopee', provider_status = 'PROCESSING', deadlines = [], financial = {currency: null, refund_amount: null, seller_compensation: null, reconciled: null}} = {}) =>
+ ({platform, provider_status, deadlines, financial});
+const deadline = (actor, at) => ({at: new Date(at).toISOString(), actor, kind: 'x', source_field: 'x'});
 
 const mlCoverage = (status, total) => ({platform: 'mercado_livre', account_id: 'U1', status, open_returns_total: total, source: 'x', window: null, limitations: []});
 const shopeeCoverage = (status, window) => ({platform: 'shopee', account_id: 'S1', status, open_returns_total: null, source: 'x', window, limitations: []});
@@ -104,4 +113,110 @@ test('isCaseOpen: Shopee trata só os status terminais documentados como encerra
 
 test('MAX_PAGES_PER_PLATFORM é um teto finito e positivo (evita loop sem limite no cliente)', () => {
  assert.ok(Number.isInteger(MAX_PAGES_PER_PLATFORM) && MAX_PAGES_PER_PLATFORM > 0);
+});
+
+// --- V2.2, item técnico 1: isOverdueForSeller / isDueSoonForSeller / isUrgentForSeller ---------
+
+test('isOverdueForSeller é false para um caso ENCERRADO mesmo com prazo do vendedor no passado', () => {
+ const c = caseWith({platform: 'shopee', provider_status: 'CLOSED', deadlines: [deadline('seller', NOW - DAY)]});
+ assert.equal(isOverdueForSeller(c, NOW), false);
+});
+
+test('isOverdueForSeller é false quando o prazo vencido é de ação de TERCEIROS (comprador/transportadora/marketplace)', () => {
+ for (const actor of ['buyer', 'carrier', 'platform', 'unknown']) {
+  const c = caseWith({deadlines: [deadline(actor, NOW - DAY)]});
+  assert.equal(isOverdueForSeller(c, NOW), false, `actor ${actor} não deveria contar`);
+ }
+});
+
+test('isOverdueForSeller é true para caso ABERTO com prazo do VENDEDOR já vencido', () => {
+ const c = caseWith({deadlines: [deadline('seller', NOW - DAY)]});
+ assert.equal(isOverdueForSeller(c, NOW), true);
+});
+
+test('isDueSoonForSeller é false para um caso ENCERRADO mesmo com prazo do vendedor vencendo em 1 dia', () => {
+ const c = caseWith({platform: 'mercado_livre', provider_status: 'closed', deadlines: [deadline('seller', NOW + DAY)]});
+ assert.equal(isDueSoonForSeller(c, NOW), false);
+});
+
+test('isDueSoonForSeller é false quando o prazo que vence em breve é de ação de terceiros', () => {
+ const c = caseWith({deadlines: [deadline('buyer', NOW + DAY)]});
+ assert.equal(isDueSoonForSeller(c, NOW), false);
+});
+
+test('isDueSoonForSeller é true só dentro da janela de 3 dias (não antes, não depois)', () => {
+ assert.equal(isDueSoonForSeller(caseWith({deadlines: [deadline('seller', NOW + 2 * DAY)]}), NOW), true);
+ assert.equal(isDueSoonForSeller(caseWith({deadlines: [deadline('seller', NOW + 4 * DAY)]}), NOW), false);
+});
+
+test('isUrgentForSeller combina vencido OU vence-em-breve, sempre restrito a caso aberto + ação do vendedor', () => {
+ assert.equal(isUrgentForSeller(caseWith({deadlines: [deadline('seller', NOW - DAY)]}), NOW), true);
+ assert.equal(isUrgentForSeller(caseWith({deadlines: [deadline('seller', NOW + DAY)]}), NOW), true);
+ assert.equal(isUrgentForSeller(caseWith({provider_status: 'CLOSED', deadlines: [deadline('seller', NOW - DAY)]}), NOW), false);
+ assert.equal(isUrgentForSeller(caseWith({deadlines: [deadline('buyer', NOW - DAY)]}), NOW), false);
+});
+
+// --- V2.2, item técnico 2: financialState / financialLabel / financialTone ---------------------
+
+test('financialState: sem refund_amount e sem seller_compensation é sempre "sem_valor", mesmo que reconciled seja true/false', () => {
+ assert.equal(financialState(caseWith()).valueOf(), 'sem_valor');
+ assert.equal(financialState(caseWith({financial: {currency: null, refund_amount: null, seller_compensation: null, reconciled: true}})), 'sem_valor');
+});
+
+test('financialState: reconciled===true é sempre "conciliado" quando há valor', () => {
+ const c = caseWith({financial: {currency: 'BRL', refund_amount: '100.00', seller_compensation: null, reconciled: true}});
+ assert.equal(financialState(c), 'conciliado');
+});
+
+test('financialState: reconciled===false com valor é "pendente" (confirmado como ainda não conciliado)', () => {
+ const c = caseWith({financial: {currency: 'BRL', refund_amount: '100.00', seller_compensation: null, reconciled: false}});
+ assert.equal(financialState(c), 'pendente');
+});
+
+test('financialState: reconciled===null com valor é "desconhecido" — não presume "pendente" sem confirmação', () => {
+ const c = caseWith({financial: {currency: 'BRL', refund_amount: '100.00', seller_compensation: null, reconciled: null}});
+ assert.equal(financialState(c), 'desconhecido');
+});
+
+test('financialLabel usa a compensação bruta do vendedor quando o marketplace informa uma, mesmo com reconciled null', () => {
+ const c = caseWith({financial: {currency: 'BRL', refund_amount: '100.00', seller_compensation: 'PENDING_REQUEST', reconciled: null}});
+ assert.equal(financialLabel(c), 'PENDING_REQUEST');
+});
+
+test('financialLabel distingue os 4 rótulos conforme financialState', () => {
+ assert.equal(financialLabel(caseWith()), 'Sem valor registrado');
+ assert.equal(financialLabel(caseWith({financial: {currency: 'BRL', refund_amount: '1', seller_compensation: null, reconciled: null}})), 'Desconhecido');
+ assert.equal(financialLabel(caseWith({financial: {currency: 'BRL', refund_amount: '1', seller_compensation: null, reconciled: false}})), 'Pendente de conciliação');
+ assert.equal(financialLabel(caseWith({financial: {currency: 'BRL', refund_amount: '1', seller_compensation: null, reconciled: true}})), 'Conferido');
+});
+
+test('financialTone não destaca "sem_valor" (sem pendência real) mas destaca pendente/desconhecido', () => {
+ assert.equal(financialTone(caseWith()), '');
+ assert.equal(financialTone(caseWith({financial: {currency: 'BRL', refund_amount: '1', seller_compensation: null, reconciled: false}})), 'pending');
+ assert.equal(financialTone(caseWith({financial: {currency: 'BRL', refund_amount: '1', seller_compensation: null, reconciled: null}})), 'pending');
+ assert.equal(financialTone(caseWith({financial: {currency: 'BRL', refund_amount: '1', seller_compensation: null, reconciled: true}})), 'good');
+});
+
+// --- V2.2, item técnico 4: createRequestSequencer (concorrência entre buscas/filtros/simulado) -
+
+test('createRequestSequencer: token de uma chamada mais antiga deixa de ser "atual" assim que uma nova começa', () => {
+ const seqr = createRequestSequencer();
+ const older = seqr.next();
+ const newer = seqr.next();
+ // Simula a resposta mais antiga chegando DEPOIS da mais nova ter começado — não deve aplicar.
+ assert.equal(seqr.isCurrent(older), false);
+ assert.equal(seqr.isCurrent(newer), true);
+});
+
+test('createRequestSequencer: invalidate() descarta uma busca em andamento sem precisar começar outra (ex.: alternar o modo simulado)', () => {
+ const seqr = createRequestSequencer();
+ const inFlight = seqr.next();
+ seqr.invalidate();
+ assert.equal(seqr.isCurrent(inFlight), false);
+});
+
+test('createRequestSequencer: uma única chamada em andamento, sem nenhuma nova nem invalidate(), continua válida', () => {
+ const seqr = createRequestSequencer();
+ const only = seqr.next();
+ assert.equal(seqr.isCurrent(only), true);
 });

@@ -318,12 +318,13 @@
 .leads-webhook-body li{margin-bottom:4px}
 
 /* Central de Devoluções (FG-CL-004, Missão 3) */
-/* Ampliação da largura útil (revisão ChatGPT Work, 09/12/2026, item 3) — cancela o padding do
-   contêiner compartilhado .page (34px/38px, usado por todos os módulos — não alterado) e aplica
-   o padding mais estreito do protótipo (23px/26px), sem tocar em .page. O teto real continua
-   sendo .page{max-width:1440px} (compartilhado, fora de escopo desta tela); dentro dessa
-   restrição, a área útil passa de ~1250-1320px para ~1390px de conteúdo, mais próxima do
-   protótipo (max-width:1900px) do que o possível sem reconstruir o módulo compartilhado. */
+/* Ampliação da largura útil (revisão ChatGPT Work, V2.1 item 3 + V2.2 item 2) — o teto de
+   1440px vem de .page{max-width:1440px}, compartilhado por todos os módulos da intranet (não
+   alterado aqui). Intranet.tsx aplica a classe extra .page-full SÓ quando section==="devolucoes",
+   então o seletor abaixo é restrito a esta tela: nenhuma outra tela é afetada. Dentro de
+   .page-full, também cancelamos o padding de .page (34px/38px) via margem negativa e aplicamos o
+   padding mais estreito do protótipo (23px/26px) — mesmos valores de main{} em styles.css. */
+.page.page-full{max-width:1900px}
 .returns-area{max-width:none;margin:-34px -38px -50px;padding:23px 26px 48px}
 @media(max-width:900px){.returns-area{margin:-25px -18px -25px;padding:18px 14px 34px}}
 .returns-dev-toggle{display:flex;align-items:center;gap:12px;margin-bottom:14px}

@@ -22,10 +22,10 @@
 // indisponível — isso é "—", não zero; um status encerrado no marketplace não é prova de
 // recebimento físico nem de conciliação financeira; dados simulados só aparecem com rótulo
 // visível de que são simulados; nunca presumir moeda (BRL) quando o provedor não informou.
-import {useEffect,useMemo,useState} from "react";
+import {useEffect,useMemo,useRef,useState} from "react";
 import type {ReturnCase} from "../lib/returns-mapping";
 import type {Coverage,ConnectorResult} from "../lib/returns-client";
-import {MAX_PAGES_PER_PLATFORM,mergeMlPages,mergeShopeePages,nextMlPage,nextShopeePage,synthesizeUnavailableCoverage,isCaseOpen} from "../lib/returns-client";
+import {MAX_PAGES_PER_PLATFORM,mergeMlPages,mergeShopeePages,nextMlPage,nextShopeePage,synthesizeUnavailableCoverage,isCaseOpen,isOverdueForSeller,isDueSoonForSeller,isUrgentForSeller as isUrgentForSellerLib,financialState,financialLabel,financialTone,createRequestSequencer} from "../lib/returns-client";
 import {Icon} from "../lib/icons";
 
 const moneyFmt=(v:number,currency:string)=>new Intl.NumberFormat("pt-BR",{style:"currency",currency}).format(v);
@@ -86,6 +86,11 @@ export default function ReturnsCenterView(){
  const [requestErrors,setRequestErrors]=useState<string[]>([]);
  const [lastAttemptAt,setLastAttemptAt]=useState<string|null>(null);
  const [lastSuccessAt,setLastSuccessAt]=useState<string|null>(null);
+ // CORREÇÃO (revisão ChatGPT Work, V2.2 item técnico 3) — "última atualização bem-sucedida"
+ // registrada por marketplace (não só um timestamp global), distinguindo sucesso integral
+ // (coverage "complete") de parcial ("partial"). Uma tentativa com uma plataforma indisponível
+ // não apaga o último sucesso conhecido da outra.
+ const [lastSuccessByPlatform,setLastSuccessByPlatform]=useState<Record<"shopee"|"mercado_livre",{at:string;status:"complete"|"partial"}|null>>({shopee:null,mercado_livre:null});
  const [staleAfterError,setStaleAfterError]=useState(false);
  const [simulated,setSimulated]=useState(false);
  const [detail,setDetail]=useState<ReturnCase|null>(null);
@@ -122,8 +127,16 @@ export default function ReturnsCenterView(){
   return mergeShopeePages(pages);
  }
 
+ // CORREÇÃO (revisão ChatGPT Work, V2.2 item técnico 4) — "Atualizar agora", "Aplicar" (período/
+ // status) e o toggle do modo simulado podem todos disparar/invalidar uma busca. Sem isso, uma
+ // resposta antiga que termina DEPOIS de uma mais nova (ou depois do modo simulado ser alternado)
+ // sobrescrevia dados já atuais. createRequestSequencer (lib/returns-client.ts, testado em
+ // tests/returns-client.test.mjs) só deixa aplicar a resposta cujo token ainda é o mais recente.
+ const requestSeqRef=useRef(createRequestSequencer());
+
  async function load(){
   if(simulated)return;
+  const mySeq=requestSeqRef.current.next();
   setLoading(true);
   setLastAttemptAt(new Date().toISOString());
   const to=new Date(),from=new Date(Date.now()-periodDays*DAY);
@@ -132,6 +145,7 @@ export default function ReturnsCenterView(){
    fetchAllMlPages(toIsoOffset(from),toIsoOffset(to),status),
    fetchAllShopeePages(Math.floor(from.getTime()/1000),Math.floor(to.getTime()/1000),status),
   ]);
+  if(!requestSeqRef.current.isCurrent(mySeq))return; // superada por uma busca mais nova ou pelo modo simulado — descarta
   const errors:string[]=[];
   const nextCoverage:Coverage[]=[];
   const nextCases:ReturnCase[]=[];
@@ -152,22 +166,29 @@ export default function ReturnsCenterView(){
    // `cases` — evitaria o anti-padrão de setState síncrono dentro de efeito.
    setDetail(prev=>prev?nextCases.find(c=>c.case_key===prev.case_key)||null:null);
   }
-  // CORREÇÃO (revisão ChatGPT Work, 09/12/2026, item 8) — a rota pode responder `ok:true` com
-  // `coverage.status:"unavailable"` (ex.: tentativa sem erro de rede, mas que não confirmou
-  // nenhuma página — ver app/api/marketplaces/*/returns/route.ts). Antes, `mlResult||shopeeResult`
-  // bastava ser um objeto truthy pra marcar "atualização bem-sucedida", mesmo quando nenhuma das
-  // duas plataformas de fato confirmou cobertura. Agora só conta como sucesso quando PELO MENOS
-  // UMA plataforma respondeu com cobertura "complete" ou "partial" — nunca só "unavailable".
+  // CORREÇÃO (revisão ChatGPT Work, 09/12/2026, item 8; detalhado por plataforma no item técnico 3
+  // da V2.2) — a rota pode responder `ok:true` com `coverage.status:"unavailable"` (ex.: tentativa
+  // sem erro de rede, mas que não confirmou nenhuma página — ver
+  // app/api/marketplaces/*/returns/route.ts). Só conta como sucesso quando a própria plataforma
+  // respondeu "complete" ou "partial" — nunca "unavailable" — e o registro é por plataforma, não
+  // um timestamp global: uma falha no Mercado Livre não apaga o último sucesso da Shopee.
   const mlCoverage=mlResult?.coverage??null;
   const shopeeCoverage=shopeeResult?.coverage??null;
-  const hadConfirmedCoverage=(mlCoverage!==null&&mlCoverage.status!=="unavailable")||(shopeeCoverage!==null&&shopeeCoverage.status!=="unavailable");
-  if(hadConfirmedCoverage)setLastSuccessAt(new Date().toISOString());
+  const nowIso=new Date().toISOString();
+  const successByPlatform:Partial<Record<"shopee"|"mercado_livre",{at:string;status:"complete"|"partial"}>>={};
+  if(mlCoverage&&mlCoverage.status!=="unavailable")successByPlatform.mercado_livre={at:nowIso,status:mlCoverage.status};
+  if(shopeeCoverage&&shopeeCoverage.status!=="unavailable")successByPlatform.shopee={at:nowIso,status:shopeeCoverage.status};
+  if(Object.keys(successByPlatform).length){
+   setLastSuccessAt(nowIso);
+   setLastSuccessByPlatform(prev=>({...prev,...successByPlatform}));
+  }
   setRequestErrors(errors);
   setLoading(false);
  }
  useEffect(()=>{load()},[periodDays,simulated]); // eslint-disable-line react-hooks/exhaustive-deps
 
  function toggleSimulated(){
+  requestSeqRef.current.invalidate(); // invalida qualquer busca real ainda em andamento desta troca em diante
   setSimulated(v=>{
    const next=!v;
    if(next){
@@ -175,10 +196,12 @@ export default function ReturnsCenterView(){
     setClaimsWithoutReturnSkipped(0);
     const now=new Date().toISOString();
     setLastAttemptAt(now);setLastSuccessAt(now);setLoading(false);
+    setLastSuccessByPlatform({shopee:{at:now,status:"complete"},mercado_livre:{at:now,status:"complete"}});
     setDetail(prev=>prev?SIMULATED_CASES.find(c=>c.case_key===prev.case_key)||null:null);
    }else{
     setCoverage([]);setCases([]);setRequestErrors([]);setStaleAfterError(false);
     setClaimsWithoutReturnSkipped(0);setLastAttemptAt(null);setLastSuccessAt(null);setLoading(true);
+    setLastSuccessByPlatform({shopee:null,mercado_livre:null});
     setDetail(null);
    }
    return next;
@@ -192,12 +215,13 @@ export default function ReturnsCenterView(){
  },[]);
 
  const now=Date.now();
- const isOverdue=(c:ReturnCase)=>c.deadlines.some(d=>new Date(d.at).getTime()<now);
- const isDueSoon=(c:ReturnCase)=>c.deadlines.some(d=>{const t=new Date(d.at).getTime();return t>=now&&t<=now+3*DAY});
- // CORREÇÃO (revisão ChatGPT Work, 09/12/2026, item 8) — "urgência" (número do destaque/hero)
- // deve contar só casos ABERTOS cuja próxima ação é efetivamente do vendedor — um prazo vencido
- // cuja ação é do comprador/transportadora/marketplace não é uma pendência nossa a resolver agora.
- const isUrgentForSeller=(c:ReturnCase)=>isCaseOpen(c)&&c.deadlines.some(d=>d.actor==="seller"&&new Date(d.at).getTime()<=now+3*DAY);
+ // Regras de prazo/urgência e os 4 estados de conciliação financeira moram em
+ // lib/returns-client.ts (testadas em tests/returns-client.test.mjs) — ver o comentário lá sobre
+ // por que um prazo vencido de caso encerrado, ou cuja ação é de terceiros, não conta como
+ // pendência, e por que "sem valor registrado" não é a mesma coisa que "pendente de conciliação".
+ const isOverdue=(c:ReturnCase)=>isOverdueForSeller(c,now);
+ const isDueSoon=(c:ReturnCase)=>isDueSoonForSeller(c,now);
+ const isUrgentForSeller=(c:ReturnCase)=>isUrgentForSellerLib(c,now);
  const matchTab=(c:ReturnCase,t:Tab)=>t==="todos"
   ||(t==="vencido"&&isOverdue(c))
   ||(t==="proximo"&&isDueSoon(c))
@@ -234,7 +258,7 @@ export default function ReturnsCenterView(){
   const deadlineUnknown=baseFiltered.filter(c=>c.deadlines.length===0).length;
   const logisticsUnknown=baseFiltered.filter(c=>!c.logistics_status).length;
   const open=baseFiltered.filter(isCaseOpen).length;
-  const toReconcile=baseFiltered.filter(c=>!c.financial.reconciled).length;
+  const toReconcile=baseFiltered.filter(c=>{const s=financialState(c);return s==="pendente"||s==="desconhecido"}).length;
   const byCurrency=new Map<string,number>();
   for(const c of baseFiltered){
    const amount=Number(c.financial.refund_amount);
@@ -316,6 +340,7 @@ export default function ReturnsCenterView(){
      <span className={`market-badge ${c.platform==="shopee"?"shopee":"ml"}`}>{c.platform==="shopee"?"S":"ML"}</span>
      <div><strong>{c.platform==="shopee"?"Shopee":"Mercado Livre"}</strong>
       <span>{c.status==="complete"?"Cobertura completa no recorte":c.status==="partial"?"Cobertura parcial":"Integração indisponível"} · {c.open_returns_total!==null?`${c.open_returns_total} no total informado pelo provedor`:"total desconhecido"}</span>
+      <span className="returns-v2-platform-success">{(()=>{const s=lastSuccessByPlatform[c.platform];return s?`Última atualização bem-sucedida: ${fmtDate(s.at)} (${s.status==="complete"?"integral":"parcial"})`:"Nenhuma atualização bem-sucedida registrada ainda nesta sessão"})()}</span>
       {c.platform==="mercado_livre"&&claimsWithoutReturnSkipped>0&&<p className="returns-claims-note">{claimsWithoutReturnSkipped} reclamação(ões) consultada(s) no total não eram devolução efetiva (outro tipo de reclamação) — excluídas desta lista e da contagem acima.</p>}
       {c.limitations.length>0&&<ul>{c.limitations.map((l,i)=><li key={i}>{l}</li>)}</ul>}
      </div>
@@ -366,7 +391,7 @@ export default function ReturnsCenterView(){
       <div><dt>Responsável pela próxima ação</dt><dd>{detail.deadlines[0]?actorLabel[detail.deadlines[0].actor]:"—"}</dd></div>
       <div><dt>Checkpoint logístico (marketplace)</dt><dd>{logisticsCheckpointLabel[detail.logistics_checkpoint.status||""]||"—"}{detail.logistics_checkpoint.source_field?` (${detail.logistics_checkpoint.source_field})`:""}</dd></div>
       <div><dt>Compensação ao vendedor</dt><dd>{detail.financial.seller_compensation||"—"}</dd></div>
-      <div><dt>Conciliação financeira interna</dt><dd>{detail.financial.reconciled===null?"ainda não conferida":detail.financial.reconciled?"conciliado":"pendente"}</dd></div>
+      <div><dt>Conciliação financeira interna</dt><dd>{(()=>{const s=financialState(detail);return s==="sem_valor"?"sem valor a conciliar":s==="conciliado"?"conciliado":s==="pendente"?"pendente":"desconhecida (sem confirmação)"})()}</dd></div>
       <div><dt>Observado em</dt><dd>{fmtDate(detail.observed_at)}</dd></div>
      </dl>
      <div className="note"><Icon name="alert" size={16}/><span>Fechamento no marketplace não confirma recebimento físico nem conciliação financeira.</span></div>
@@ -381,22 +406,6 @@ export default function ReturnsCenterView(){
    </aside>}
   </section>
  </div>;
-}
-
-// CORREÇÃO (revisão ChatGPT Work, 09/12/2026, item 8) — diferencia "existe valor mas ainda não
-// conciliado" de "não há valor registrado" — antes, ambos caíam em "Desconhecido" quando não havia
-// seller_compensation, escondendo que já existe um refund_amount pendente de conciliação.
-function financialLabel(c:ReturnCase):string{
- if(c.financial.seller_compensation)return c.financial.seller_compensation;
- if(c.financial.reconciled===true)return "Conferido";
- if(c.financial.refund_amount)return "Pendente de conciliação";
- return "Sem valor registrado";
-}
-function financialTone(c:ReturnCase):string{
- if(c.financial.reconciled===true)return "good";
- if(c.financial.seller_compensation==="PENDING_REQUEST")return "pending";
- if(c.financial.refund_amount)return "pending";
- return "";
 }
 
 const physicalLabel:Record<ReturnCase["physical_receipt"]["status"],string>={

@@ -93,3 +93,70 @@ export function isCaseOpen(c:ReturnCase):boolean{
  if(c.platform==="mercado_livre")return c.provider_status!=="closed";
  return !["CANCELLED","CLOSED","REJECTED"].includes(c.provider_status);
 }
+
+const DAY=86400000;
+
+/** Prazo "vencido"/"vence em até 3 dias" só conta como pendência operacional quando (a) o caso
+ *  ainda está ABERTO — um prazo vencido de um caso já encerrado não é algo a resolver agora — e
+ *  (b) a ação é do VENDEDOR — um prazo cuja ação é do comprador/transportadora/marketplace não é
+ *  uma pendência nossa (revisão ChatGPT Work, V2.2 item técnico 1). `now` é parâmetro (não
+ *  Date.now() interno) para o cálculo ser determinístico e testável. */
+export function isOverdueForSeller(c:ReturnCase,now:number):boolean{
+ return isCaseOpen(c)&&c.deadlines.some(d=>d.actor==="seller"&&new Date(d.at).getTime()<now);
+}
+export function isDueSoonForSeller(c:ReturnCase,now:number):boolean{
+ return isCaseOpen(c)&&c.deadlines.some(d=>{
+  if(d.actor!=="seller")return false;
+  const t=new Date(d.at).getTime();
+  return t>=now&&t<=now+3*DAY;
+ });
+}
+export function isUrgentForSeller(c:ReturnCase,now:number):boolean{
+ return isOverdueForSeller(c,now)||isDueSoonForSeller(c,now);
+}
+
+/** Os 4 estados reais de conciliação financeira, derivados do que o conector de fato entrega
+ *  (revisão ChatGPT Work, V2.2 item técnico 2). `reconciled:boolean|null` não pode ser tratado
+ *  como "true = conciliado, qualquer outra coisa = pendência": um caso sem nenhum valor
+ *  registrado não tem o que conciliar ("sem_valor"), e reconciled===null significa que não
+ *  sabemos o status ("desconhecido"), não que está confirmadamente pendente. */
+export type FinancialState="sem_valor"|"conciliado"|"pendente"|"desconhecido";
+export function hasFinancialValue(c:ReturnCase):boolean{
+ return Boolean(c.financial.refund_amount)||Boolean(c.financial.seller_compensation);
+}
+export function financialState(c:ReturnCase):FinancialState{
+ if(!hasFinancialValue(c))return "sem_valor";
+ if(c.financial.reconciled===true)return "conciliado";
+ if(c.financial.reconciled===false)return "pendente";
+ return "desconhecido";
+}
+/** Rótulo de exibição: compensação bruta do vendedor (quando o marketplace informa uma), senão
+ *  deriva do financialState. */
+export function financialLabel(c:ReturnCase):string{
+ if(c.financial.seller_compensation)return c.financial.seller_compensation;
+ const state=financialState(c);
+ return state==="conciliado"?"Conferido":state==="pendente"?"Pendente de conciliação":state==="desconhecido"?"Desconhecido":"Sem valor registrado";
+}
+export function financialTone(c:ReturnCase):string{
+ const state=financialState(c);
+ if(state==="conciliado")return "good";
+ if(c.financial.seller_compensation==="PENDING_REQUEST")return "pending";
+ if(state==="pendente"||state==="desconhecido")return "pending";
+ return "";
+}
+
+/** Guarda de concorrência genérica (revisão ChatGPT Work, V2.2 item técnico 4): "Atualizar
+ *  agora", "Aplicar" (período/status) e o toggle do modo simulado podem todos disparar ou
+ *  invalidar uma busca assíncrona em andamento. Sem isso, uma resposta antiga que termina DEPOIS
+ *  de uma mais nova (ou depois do modo simulado ser ativado/desativado) sobrescreve dados já
+ *  atuais. Cada chamador pega um token com next() antes de iniciar a busca; só aplica o
+ *  resultado se isCurrent(token) ainda for true quando a busca terminar. invalidate() descarta
+ *  qualquer busca em andamento sem iniciar uma nova (ex.: ao alternar o modo simulado). */
+export function createRequestSequencer(){
+ let seq=0;
+ return {
+  next():number{return ++seq;},
+  invalidate():void{seq++},
+  isCurrent(token:number):boolean{return token===seq;},
+ };
+}
