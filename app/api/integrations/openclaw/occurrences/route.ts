@@ -1,5 +1,5 @@
 import {NextResponse} from "next/server";
-import {verifyOpenClawRequest,isAllowedOpenClawAgent} from "../../../../../lib/openclaw";
+import {verifyOpenClawRequest,isAllowedOpenClawAgent,identifyOpenClawAgent} from "../../../../../lib/openclaw";
 import {logAudit} from "../../../../../lib/audit";
 import {getSupabase} from "../../../../../lib/supabase";
 import {appendOpenClawNote} from "../../../../../lib/cmv-occurrences-store";
@@ -40,7 +40,13 @@ export async function GET(request:Request){
 }
 
 export async function POST(request:Request){
- if(!verifyOpenClawRequest(request))return NextResponse.json({error:"Não autorizado."},{status:401});
+ // Identidade vem da autenticação, nunca só do corpo — ver identifyOpenClawAgent. Com segredo
+ // dedicado configurado por agente, `identity.agent` já vem resolvido e viaDedicatedCredential é
+ // true; sem isso (modo de hoje, nenhuma credencial dedicada provisionada), identity.agent vem
+ // null e o `agent` do corpo ainda decide a identidade, restrito à allow-list — ver
+ // docs/CONTRATO-OPENCLAW.md pra essa distinção ser honesta com quem audita o contrato.
+ const identity=identifyOpenClawAgent(request);
+ if(!identity.authenticated)return NextResponse.json({error:"Não autorizado."},{status:401});
  try{
   const body=await request.json().catch(()=>({})) as Record<string,unknown>;
   const id=Number(body.id);
@@ -49,20 +55,28 @@ export async function POST(request:Request){
   const diagnosis=typeof body.diagnosis==="string"?body.diagnosis.trim():"";
   const suggestedAction=typeof body.suggestedAction==="string"?body.suggestedAction.trim():"";
   if(!id||!Number.isFinite(id))return NextResponse.json({error:"Informe o id da ocorrência."},{status:400});
-  if(!agentRaw)return NextResponse.json({error:"Informe o agente (ex.: pantera, senhor_barriga)."},{status:400});
-  if(!isAllowedOpenClawAgent(agentRaw))return NextResponse.json({error:`Agente "${agentRaw}" não está na lista de agentes autorizados deste contrato.`},{status:403});
+
+  let agent:string;
+  if(identity.viaDedicatedCredential&&identity.agent){
+   agent=identity.agent;
+   if(agentRaw&&agentRaw.toLowerCase()!==agent)return NextResponse.json({error:`A credencial usada identifica o agente "${agent}", mas o corpo informou "${agentRaw}". Remova o campo "agent" ou corrija-o.`},{status:400});
+  }else{
+   if(!agentRaw)return NextResponse.json({error:"Informe o agente (ex.: pantera, senhor_barriga)."},{status:400});
+   if(!isAllowedOpenClawAgent(agentRaw))return NextResponse.json({error:`Agente "${agentRaw}" não está na lista de agentes autorizados deste contrato.`},{status:403});
+   agent=agentRaw.toLowerCase();
+  }
   if(!note&&!diagnosis&&!suggestedAction)return NextResponse.json({error:"Informe nota, diagnóstico ou sugestão."},{status:400});
   for(const [field,value] of [["note",note],["diagnosis",diagnosis],["suggestedAction",suggestedAction]] as const){
    if(value.length>MAX_FIELD_LEN)return NextResponse.json({error:`Campo "${field}" é longo demais (máx. ${MAX_FIELD_LEN} caracteres).`},{status:400});
   }
-  const agent=agentRaw.toLowerCase();
 
   const parts=[note,diagnosis?`diagnóstico sugerido: ${diagnosis}`:"",suggestedAction?`ação sugerida: ${suggestedAction}`:""].filter(Boolean);
   const noteText=parts.join(" · ");
   const result=await appendOpenClawNote(getSupabase(),id,`openclaw:${agent}`,noteText);
+  if(result.unavailable)return NextResponse.json({error:"Gravação concorrente-segura ainda não disponível nesta instância (migração transacional pendente de aplicação em produção). Nenhuma nota foi gravada.",unavailable:true},{status:503});
   if(result.notFound)return NextResponse.json({error:"Ocorrência não encontrada."},{status:404});
   if(result.duplicate)return NextResponse.json({ok:true,duplicate:true});
-  await logAudit({user:`openclaw:${agent}`,action:"cmv.occurrence_openclaw_note",target:String(id),detail:noteText});
+  await logAudit({user:`openclaw:${agent}`,action:"cmv.occurrence_openclaw_note",target:String(id),detail:`${noteText}${identity.viaDedicatedCredential?"":" · identidade via allow-list (sem credencial dedicada)"}`});
   return NextResponse.json({ok:true});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível registrar a nota."},{status:500})}
 }

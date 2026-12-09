@@ -3,7 +3,10 @@
 FG-CL-005 Entrega 2, item 5. Versão 1 — leitura + anotação auditável, sem alteração comercial.
 Atualizado na Entrega 2.1, item 3 (segurança): identidade do agente agora é restrita a uma
 allow-list no servidor (não mais texto livre), GET é paginado, e campos de texto têm limite de
-tamanho. Ver seções "Autenticação" e "Endpoints" abaixo para o que mudou.
+tamanho. Atualizado de novo na Entrega 2.1-validação: suporte (não provisionado) a credencial
+dedicada por agente, e a rota de escrita passou a **bloquear** (`503`) em vez de usar o caminho
+antigo inseguro quando a RPC transacional ainda não está aplicada. Ver seções "Autenticação" e
+"Endpoints" abaixo para o que mudou.
 
 ## Escopo desta etapa
 
@@ -48,6 +51,28 @@ Authorization: Bearer <OPENCLAW_API_KEY>
   uma credencial por agente em produção (proibido pela OS) — adicionar um 3º agente autorizado
   exige uma mudança de código revisada, não um campo de formulário. Um `agent` fora da lista
   recebe `403`.
+
+- **Entrega 2.1-validação — honestidade sobre o que isso prova de fato**: uma allow-list de nomes
+  aceitos não é a mesma coisa que identidade vinculada à autenticação — ela só restringe QUAIS
+  nomes um chamador autenticado pode escolher, continua sendo o próprio chamador quem escolhe.
+  Pra realmente vincular, o código agora suporta (mas **nenhuma credencial foi provisionada em
+  produção nesta etapa** — proibido pela OS) um segredo Bearer **dedicado por agente**:
+
+  ```
+  OPENCLAW_API_KEY_PANTERA=<segredo só do Pantera, >= 32 caracteres>
+  OPENCLAW_API_KEY_SENHOR_BARRIGA=<segredo só do Senhor Barriga, >= 32 caracteres>
+  ```
+
+  Quando (e se) Glauber decidir emitir esses segredos (`wrangler secret put
+  OPENCLAW_API_KEY_PANTERA` / `..._SENHOR_BARRIGA`, mesmo processo manual do `OPENCLAW_API_KEY`
+  hoje), `POST /api/integrations/openclaw/occurrences` passa a identificar o agente **só pelo
+  Bearer usado** (`lib/openclaw.ts`'s `identifyOpenClawAgent`) — o campo `agent` do corpo se torna
+  opcional e, se enviado, precisa bater com a credencial usada (senão `400`). **Enquanto nenhum
+  segredo dedicado existir** (estado atual), a rota continua no modo de hoje: Bearer compartilhado
+  + `agent` do corpo restrito à allow-list — um modo deliberadamente mais fraco, registrado como
+  tal em cada nota gravada por este caminho (`audit_log` ganha o sufixo "identidade via allow-list
+  (sem credencial dedicada)") para que nenhum consumidor deste contrato leia essas notas como tendo
+  identidade garantida por autenticação quando não têm.
 
 ## Base URL
 
@@ -140,10 +165,12 @@ Corpo:
 ```
 
 - `id` (obrigatório): id numérico da ocorrência (de um `GET` anterior).
-- `agent` (obrigatório): **precisa estar na allow-list do servidor** (`pantera` ou
-  `senhor_barriga`, nesta etapa — ver "Autenticação" acima). Usado para rotular a entrada no
-  histórico (`by: "openclaw:<agent>"`) e na auditoria (`audit_log`, ação
-  `cmv.occurrence_openclaw_note`).
+- `agent`: **obrigatório e precisa estar na allow-list do servidor** (`pantera` ou
+  `senhor_barriga`) SE a chamada usar o Bearer compartilhado (modo de hoje). Se a chamada usar um
+  Bearer dedicado de agente (quando/se provisionado — ver "Autenticação" acima), `agent` é
+  **opcional**: a identidade já vem da credencial, e se `agent` for enviado mesmo assim precisa
+  bater com ela (senão `400`). Usado para rotular a entrada no histórico (`by: "openclaw:<agent>"`)
+  e na auditoria (`audit_log`, ação `cmv.occurrence_openclaw_note`).
 - Pelo menos um de `note`, `diagnosis`, `suggestedAction` é obrigatório.
 - `note`, `diagnosis` e `suggestedAction` têm limite de **2000 caracteres cada** (Entrega 2.1);
   acima disso a requisição é rejeitada com `400` antes de tocar no banco.
@@ -152,18 +179,22 @@ Corpo:
 idêntica à última entrada de histórico já registrada pelo mesmo `agent` nessa ocorrência, a rota
 não cria uma segunda entrada — responde `200 {"ok": true, "duplicate": true}` sem escrever no
 banco. Só a última entrada é comparada: uma recorrência real do mesmo texto dias depois (após
-outras entradas no meio) é registrada normalmente, nunca descartada como duplicata. Na Entrega 2.1
-essa checagem passou a rodar sob lock de linha no Postgres (`fn_append_cmv_occurrence_note`, ver
+outras entradas no meio) é registrada normalmente, nunca descartada como duplicata. Essa checagem
+roda sob lock de linha no Postgres (`fn_append_cmv_occurrence_note`, ver
 `supabase/migrations/20261209160000_cmv_occurrences_concurrency_and_security.sql` — **ainda não
-aplicada em produção**); até a aplicação, a rota usa o mesmo caminho em JavaScript de antes
-(idêntico em comportamento, não em atomicidade sob concorrência real).
+aplicada em produção**). **Entrega 2.1-validação**: enquanto a migração não for aplicada, a rota
+**não grava nenhuma nota** — responde `503` (ver "Erros" abaixo) em vez de usar o caminho antigo em
+JavaScript (sem lock de linha), que ficou reconhecido como inseguro sob concorrência real e por
+isso foi desativado como fallback automático.
 
 Resposta `200`: `{"ok": true}` (ou `{"ok": true, "duplicate": true}` quando a nota foi ignorada por já
 estar registrada).
 
-Erros: `400` (id/agent/conteúdo ausente, ou campo de texto acima de 2000 caracteres), `401` (bearer
-inválido), `403` (agente fora da allow-list), `404` (ocorrência não encontrada), `500` (falha de
-banco).
+Erros: `400` (id/agent/conteúdo ausente, campo de texto acima de 2000 caracteres, ou `agent`
+informado não bate com a credencial dedicada usada), `401` (bearer inválido), `403` (agente fora
+da allow-list), `404` (ocorrência não encontrada), `500` (falha de banco), `503` (gravação
+bloqueada — RPC transacional não aplicada ainda; ver "Segurança transacional" no relatório de
+fechamento).
 
 Exemplo:
 

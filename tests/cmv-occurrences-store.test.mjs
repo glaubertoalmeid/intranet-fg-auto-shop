@@ -166,14 +166,20 @@ test("syncCmvOccurrences: um sync_run_id DIFERENTE de uma nova sincronização r
  const row=db._table.find(r=>r.dedup_key==="k1");
  assert.equal(row.occurrences_count,3);
 });
-test("syncCmvOccurrences: fallback (RPC ausente) — ainda preserva status/responsável e grava corretamente",async()=>{
+test("syncCmvOccurrences: RPC ausente BLOQUEIA a gravação — não cai no mecanismo antigo inseguro sob concorrência",async()=>{
  const db=makeFakeDb([{dedup_key:"k1",status:"resolvida",responsible:"Glauber",occurrences_count:1,evidence:[],history:[{at:"t0",event:"criada",by:"Fulano"}]}]);
  const supabase=withRpc(db,async()=>({data:null,error:RPC_MISSING_ERROR}));
  const r=await syncCmvOccurrences(supabase,[{dedupKey:"k1",classification:"custo_estimado",severity:"baixa",sku:"S1",productName:"P1",channel:"Shopee",channelOrderRef:"R1",dataSource:"bling_cmv_sync",evidence:[],diagnosis:"",suggestedAction:"",periodStart:"2026-02-01",periodEnd:"2026-02-28"}],"Fulano","run-x");
  assert.equal(r.viaRpc,false);
+ assert.equal(r.unavailable,true);
+ assert.equal(r.created,0);
+ assert.equal(r.updated,0);
+ // nada no banco foi tocado — nem o registro existente, nem uma linha nova
  const row=db._table.find(r=>r.dedup_key==="k1");
- assert.equal(row.status,"resolvida"); // nunca reaberta pela redetecção, nem no fallback
- assert.equal(row.responsible,"Glauber");
+ assert.equal(row.status,"resolvida");
+ assert.equal(row.occurrences_count,1);
+ assert.equal(row.history.length,1);
+ assert.equal(db._table.length,1);
 });
 test("syncCmvOccurrences: erro de RPC que NÃO é 'função ausente' propaga (não vira fallback silencioso)",async()=>{
  const db=makeFakeDb();
@@ -196,13 +202,14 @@ test("appendOpenClawNote: caminho RPC — nota idêntica repetida (retry) é tra
  assert.equal(r.duplicate,true);
  assert.equal(db._table[0].history.length,1);
 });
-test("appendOpenClawNote: fallback (RPC ausente) — mesma garantia de não-duplicidade",async()=>{
+test("appendOpenClawNote: RPC ausente BLOQUEIA a gravação — não cai no read-modify-write antigo",async()=>{
  const db=makeFakeDb([{id:1,history:[{at:"t0",event:"nota_openclaw",by:"openclaw:pantera",note:"custo confirmado"}]}]);
  const supabase=withRpc(db,async()=>({data:null,error:RPC_MISSING_ERROR}));
- const r=await appendOpenClawNote(supabase,1,"openclaw:pantera","custo confirmado");
+ const r=await appendOpenClawNote(supabase,1,"openclaw:pantera","nota nova, diferente da última");
  assert.equal(r.viaRpc,false);
- assert.equal(r.duplicate,true);
- assert.equal(db._table[0].history.length,1);
+ assert.equal(r.unavailable,true);
+ assert.equal(r.ok,false);
+ assert.equal(db._table[0].history.length,1); // histórico não mudou
 });
 test("appendOpenClawNote: ocorrência inexistente retorna notFound=true, distinto de duplicata (RPC devolve null, não false)",async()=>{
  const db=makeFakeDb([]);
@@ -237,10 +244,12 @@ test("updateCmvOccurrence: caminho RPC — ocorrência inexistente retorna notFo
  assert.equal(r.notFound,true);
  assert.equal(r.noChange,false);
 });
-test("updateCmvOccurrence: fallback (RPC ausente) — mesmo comportamento de detectar 'nada mudou'",async()=>{
+test("updateCmvOccurrence: RPC ausente BLOQUEIA a gravação, mesmo pra uma mudança real de status — não cai no read-modify-write antigo",async()=>{
  const db=makeFakeDb([{id:1,status:"aberta",responsible:"Glauber",history:[]}]);
  const supabase=withRpc(db,async()=>({data:null,error:RPC_MISSING_ERROR}));
- const r=await updateCmvOccurrence(supabase,1,{status:"aberta",responsible:"Glauber",actor:"Glauber",note:null});
+ const r=await updateCmvOccurrence(supabase,1,{status:"em_investigacao",responsible:"Glauber",actor:"Glauber",note:null});
  assert.equal(r.viaRpc,false);
- assert.equal(r.noChange,true);
+ assert.equal(r.unavailable,true);
+ assert.equal(r.ok,false);
+ assert.equal(db._table[0].status,"aberta"); // nada foi escrito
 });

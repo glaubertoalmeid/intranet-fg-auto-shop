@@ -10,6 +10,7 @@ const isDate=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v);
 const VALID_STATUS=["aberta","em_investigacao","aprovada","rejeitada","resolvida"];
 const VALID_CLASSIFICATION=["negativa_confirmada","negativa_provisoria","abaixo_piso","abaixo_ideal","custo_ausente","custo_estimado","taxa_pendente","inconsistencia_financeira","recorrencia_sku_canal"];
 const MAX_NOTE_LEN=2000,MAX_PAGE_SIZE=200,DEFAULT_PAGE_SIZE=100;
+const RPC_UNAVAILABLE_MSG="Gravação concorrente-segura ainda não disponível nesta instância (migração transacional pendente de aplicação em produção — ver supabase/migrations/20261209160000_cmv_occurrences_concurrency_and_security.sql). Nenhuma alteração foi feita; tente novamente após a migração ser aplicada.";
 
 /** FG-CL-005 Entrega 2 — fila operacional de investigação (persistida em Supabase,
  *  tabela cmv_occurrences). GET lista/filtra (paginado); POST roda a inteligência financeira
@@ -56,8 +57,13 @@ export async function POST(request:Request){
 
   const supabase=getSupabase();
   const syncRunId=crypto.randomUUID();
-  const {created,updated,total,viaRpc}=await syncCmvOccurrences(supabase,candidates,user.name,syncRunId);
-  await logAudit({user:user.name,action:"cmv.occurrences_sync",target:`${from}..${to}`,detail:`${created} nova(s), ${updated} atualizada(s) de ${total} detectada(s)${viaRpc?"":" (fallback: RPC transacional ainda não aplicada)"}`});
+  const result=await syncCmvOccurrences(supabase,candidates,user.name,syncRunId);
+  if(result.unavailable){
+   await logAudit({user:user.name,action:"cmv.occurrences_sync_blocked",target:`${from}..${to}`,detail:`${result.total} ocorrência(s) detectada(s), gravação bloqueada — RPC transacional não aplicada`});
+   return NextResponse.json({error:RPC_UNAVAILABLE_MSG,unavailable:true},{status:503});
+  }
+  const {created,updated,total,viaRpc}=result;
+  await logAudit({user:user.name,action:"cmv.occurrences_sync",target:`${from}..${to}`,detail:`${created} nova(s), ${updated} atualizada(s) de ${total} detectada(s)`});
   return NextResponse.json({ok:true,created,updated,total,viaRpc});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível atualizar a fila de investigação."},{status:500})}
 }
@@ -80,6 +86,7 @@ export async function PATCH(request:Request){
   if(status===null&&responsible===null&&!note)return NextResponse.json({error:"Nenhuma alteração informada."},{status:400});
 
   const result=await updateCmvOccurrence(getSupabase(),id,{status,responsible,actor:user.name,note});
+  if(result.unavailable)return NextResponse.json({error:RPC_UNAVAILABLE_MSG,unavailable:true},{status:503});
   if(result.notFound)return NextResponse.json({error:"Ocorrência não encontrada."},{status:404});
   if(result.noChange)return NextResponse.json({error:"Nenhuma alteração informada."},{status:400});
   await logAudit({user:user.name,action:"cmv.occurrence_update",target:String(id),detail:[status?`status → ${status}`:"",responsible!==null?`responsável → ${responsible||"(removido)"}`:"",note||""].filter(Boolean).join(" · ")});

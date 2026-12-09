@@ -30,6 +30,8 @@ interface Env {
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
   OPENCLAW_API_KEY?: string;
+  OPENCLAW_API_KEY_PANTERA?: string;
+  OPENCLAW_API_KEY_SENHOR_BARRIGA?: string;
   IMAGES: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
@@ -58,6 +60,10 @@ function bindGlobals(env: Env) {
   (globalThis as typeof globalThis & { __SUPABASE_URL__?: string }).__SUPABASE_URL__ = env.SUPABASE_URL;
   (globalThis as typeof globalThis & { __SUPABASE_SERVICE_ROLE_KEY__?: string }).__SUPABASE_SERVICE_ROLE_KEY__ = env.SUPABASE_SERVICE_ROLE_KEY;
   (globalThis as typeof globalThis & { __OPENCLAW_API_KEY__?: string }).__OPENCLAW_API_KEY__ = env.OPENCLAW_API_KEY;
+  // Segredos OPCIONAIS por agente (Entrega 2.1-validação) — nenhum provisionado em produção
+  // nesta etapa; undefined aqui é o estado esperado até Glauber decidir emitir credenciais
+  // dedicadas (ver lib/openclaw.ts's identifyOpenClawAgent).
+  (globalThis as typeof globalThis & { __OPENCLAW_AGENT_KEYS__?: Record<string,string|undefined> }).__OPENCLAW_AGENT_KEYS__ = {pantera:env.OPENCLAW_API_KEY_PANTERA,senhor_barriga:env.OPENCLAW_API_KEY_SENHOR_BARRIGA};
 }
 
 // Cinco crons distintos (ver dist do wrangler.json) pra cada um cair numa invocação
