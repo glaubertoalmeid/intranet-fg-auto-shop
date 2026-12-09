@@ -2,7 +2,21 @@
 // FG-CL-004, Missão 3 — Central de Devoluções. Consome os conectores somente-leitura de
 // DEV-01 (/api/marketplaces/mercado-livre/returns e /api/marketplaces/shopee/returns) e
 // renderiza integrado à intranet existente, reaproveitando os padrões visuais já usados em
-// CmvReportView/ComercialView (.cmv-area, .cmv-filters, .cmv-kpis, .cmv-table, .cmv-columns).
+// CmvReportView/ComercialView (.cmv-area, .panel, .market-badge, .status-badge).
+//
+// Visual V2 (08/12/2026) — implementa o design aprovado em FG-DESIGN-SYSTEM-V1 (pacote entregue
+// por Glauber/ChatGPT Work), reaproveitando ícones/badges/modal já existentes na intranet em vez
+// da biblioteca de ícones SVG do protótipo de referência. Diferenças documentadas em relação ao
+// protótipo literal: (1) o painel de detalhe é inline lado a lado no desktop e vira sheet/tela
+// cheia só abaixo de 1100/760px — igual ao protótipo, mas aqui reaproveita os mesmos <span> do
+// desktop via CSS, sem duplicar JSX; (2) a tabela mostra as mesmas 5 colunas do protótipo
+// (pedido/devolução, status, prazo, valor, financeiro) — checkpoint logístico e última
+// observação continuam disponíveis no painel de detalhe, não foram removidos, só não repetidos
+// na lista; (3) KPIs e a faixa de urgência refletem os filtros de marketplace/prazo/recebimento/
+// financeiro mas NÃO mudam ao trocar de aba de status — só a lista abaixo muda — pra não dar a
+// falsa impressão de que o indicador muda de valor junto com a navegação de abas; (4) Período e
+// "status bruto do provedor" continuam exigindo o botão "Aplicar" pra refazer a consulta real
+// (são parâmetros de servidor, não filtros client-side).
 //
 // Princípios obrigatórios desta tela (vindos do próprio pedido da Missão 3): nunca mostrar
 // "0 devoluções" quando a consulta estiver indisponível — isso é "—", não zero; um status
@@ -46,12 +60,16 @@ const SIMULATED_COVERAGE:Coverage[]=[
  {platform:"mercado_livre",account_id:"SIMULADO",status:"complete",open_returns_total:1,source:"simulado",window:null,limitations:["DADOS SIMULADOS — não reflete a conta Mercado Livre real."]},
 ];
 
+type Tab="todos"|"vencido"|"proximo"|"acompanhamento"|"concluidos";
+const TABS:[Tab,string][]=[["todos","Todos"],["vencido","Vencidos"],["proximo","Próx. 3 dias"],["acompanhamento","Em acompanhamento"],["concluidos","Concluídos"]];
+
 export default function ReturnsCenterView(){
  const [periodDays,setPeriodDays]=useState(30);
  const [platformFilter,setPlatformFilter]=useState<"todos"|"shopee"|"mercado_livre">("todos");
  const [status,setStatus]=useState("");
  const [search,setSearch]=useState("");
- const [deadlineFilter,setDeadlineFilter]=useState<"todos"|"vencido"|"proximo">("todos");
+ const [tab,setTab]=useState<Tab>("todos");
+ const [moreFilters,setMoreFilters]=useState(false);
  const [physicalFilter,setPhysicalFilter]=useState<"todos"|ReturnCase["physical_receipt"]["status"]>("todos");
  const [financialFilter,setFinancialFilter]=useState<"todos"|"com_valor"|"sem_valor">("todos");
 
@@ -79,8 +97,8 @@ export default function ReturnsCenterView(){
   const pages:ConnectorResult[]=[];
   for(let i=0;i<MAX_PAGES_PER_PLATFORM;i++){
    const res=await fetch(`/api/marketplaces/mercado-livre/returns?dateFrom=${encodeURIComponent(dateFrom)}&dateTo=${encodeURIComponent(dateTo)}&offset=${offset}&limit=${limit}${statusParam?`&status=${encodeURIComponent(statusParam)}`:""}`)
-    .then(r=>r.json() as Promise<ConnectorResult>)
-    .catch(():ConnectorResult=>({ok:false,error:"Falha de rede ao consultar o Mercado Livre."}));
+   .then(r=>r.json() as Promise<ConnectorResult>)
+   .catch(():ConnectorResult=>({ok:false,error:"Falha de rede ao consultar o Mercado Livre."}));
    pages.push(res);
    const next=nextMlPage(res,offset,limit);
    if(next===null)break;
@@ -94,8 +112,8 @@ export default function ReturnsCenterView(){
   const pages:ConnectorResult[]=[];
   for(let i=0;i<MAX_PAGES_PER_PLATFORM;i++){
    const res=await fetch(`/api/marketplaces/shopee/returns?from=${from}&to=${curTo}&page=${curPage}${statusParam?`&status=${encodeURIComponent(statusParam)}`:""}`)
-    .then(r=>r.json() as Promise<ConnectorResult>)
-    .catch(():ConnectorResult=>({ok:false,error:"Falha de rede ao consultar a Shopee."}));
+   .then(r=>r.json() as Promise<ConnectorResult>)
+   .catch(():ConnectorResult=>({ok:false,error:"Falha de rede ao consultar a Shopee."}));
    pages.push(res);
    const next=nextShopeePage(res);
    if(next===null)break;
@@ -167,26 +185,38 @@ export default function ReturnsCenterView(){
   });
  }
 
- const filtered=useMemo(()=>{
-  const now=Date.now();
-  return cases.filter(c=>{
-   if(platformFilter!=="todos"&&c.platform!==platformFilter)return false;
-   if(search.trim()){
-    const needle=search.trim().toLowerCase();
-    const haystack=[...c.order_ids,...(c.claim_ids||[]),c.return_id].join(" ").toLowerCase();
-    if(!haystack.includes(needle))return false;
-   }
-   if(physicalFilter!=="todos"&&c.physical_receipt.status!==physicalFilter)return false;
-   if(financialFilter==="com_valor"&&!c.financial.refund_amount&&!c.financial.seller_compensation)return false;
-   if(financialFilter==="sem_valor"&&(c.financial.refund_amount||c.financial.seller_compensation))return false;
-   if(deadlineFilter!=="todos"){
-    const times=c.deadlines.map(d=>new Date(d.at).getTime());
-    if(deadlineFilter==="vencido"&&!times.some(t=>t<now))return false;
-    if(deadlineFilter==="proximo"&&!times.some(t=>t>=now&&t<=now+3*DAY))return false;
-   }
-   return true;
-  });
- },[cases,platformFilter,search,physicalFilter,financialFilter,deadlineFilter]);
+ useEffect(()=>{
+  function onKeyDown(e:KeyboardEvent){if(e.key==="Escape")setDetail(null)}
+  document.addEventListener("keydown",onKeyDown);
+  return ()=>document.removeEventListener("keydown",onKeyDown);
+ },[]);
+
+ const now=Date.now();
+ const isOverdue=(c:ReturnCase)=>c.deadlines.some(d=>new Date(d.at).getTime()<now);
+ const isDueSoon=(c:ReturnCase)=>c.deadlines.some(d=>{const t=new Date(d.at).getTime();return t>=now&&t<=now+3*DAY});
+ const matchTab=(c:ReturnCase,t:Tab)=>t==="todos"
+  ||(t==="vencido"&&isOverdue(c))
+  ||(t==="proximo"&&isDueSoon(c))
+  ||(t==="acompanhamento"&&isCaseOpen(c)&&!isOverdue(c)&&!isDueSoon(c))
+  ||(t==="concluidos"&&!isCaseOpen(c));
+
+ // `baseFiltered` aplica marketplace/pesquisa/recebimento/financeiro — tudo MENOS a aba de
+ // status. KPIs e a faixa de urgência usam este conjunto (não mudam ao trocar de aba); a aba
+ // filtra só a lista abaixo, igual ao protótipo de referência.
+ const baseFiltered=useMemo(()=>cases.filter(c=>{
+  if(platformFilter!=="todos"&&c.platform!==platformFilter)return false;
+  if(search.trim()){
+   const needle=search.trim().toLowerCase();
+   const haystack=[...c.order_ids,...(c.claim_ids||[]),c.return_id].join(" ").toLowerCase();
+   if(!haystack.includes(needle))return false;
+  }
+  if(physicalFilter!=="todos"&&c.physical_receipt.status!==physicalFilter)return false;
+  if(financialFilter==="com_valor"&&!c.financial.refund_amount&&!c.financial.seller_compensation)return false;
+  if(financialFilter==="sem_valor"&&(c.financial.refund_amount||c.financial.seller_compensation))return false;
+  return true;
+ }),[cases,platformFilter,search,physicalFilter,financialFilter]);
+
+ const filtered=useMemo(()=>baseFiltered.filter(c=>matchTab(c,tab)),[baseFiltered,tab,now]); // eslint-disable-line react-hooks/exhaustive-deps
 
  // CORREÇÃO (revisão ChatGPT Work, 08/12/2026, item 3) — a versão anterior declarava "ausência
  // de devolução confirmada" bastando QUALQUER plataforma ter cobertura (.some), mesmo que a
@@ -202,45 +232,77 @@ export default function ReturnsCenterView(){
  const hasAnyData=relevantCoverage.some(c=>c.status==="complete"||c.status==="partial");
  const dash=(n:number)=>hasAnyData?String(n):"—";
 
- const now=Date.now();
  const kpis=useMemo(()=>{
-  const withLogistics=filtered.filter(c=>c.logistics_status).length;
-  const physicalUnconfirmed=filtered.filter(c=>c.physical_receipt.status!=="confirmed").length;
-  const overdue=filtered.filter(c=>c.deadlines.some(d=>new Date(d.at).getTime()<now)).length;
-  const dueSoon=filtered.filter(c=>c.deadlines.some(d=>{const t=new Date(d.at).getTime();return t>=now&&t<=now+3*DAY})).length;
+  const withLogistics=baseFiltered.filter(c=>c.logistics_status).length;
+  const physicalUnconfirmed=baseFiltered.filter(c=>c.physical_receipt.status!=="confirmed").length;
+  const overdue=baseFiltered.filter(isOverdue).length;
+  const dueSoon=baseFiltered.filter(isDueSoon).length;
+  const urgent=baseFiltered.filter(c=>isOverdue(c)||isDueSoon(c)).length;
   // Indicadores "desconhecido" (revisão ChatGPT Work, 08/12/2026, item 9) — nunca presumir
   // logística/prazo resolvido quando o provedor simplesmente não informou nada.
-  const deadlineUnknown=filtered.filter(c=>c.deadlines.length===0).length;
-  const logisticsUnknown=filtered.length-withLogistics;
+  const deadlineUnknown=baseFiltered.filter(c=>c.deadlines.length===0).length;
+  const logisticsUnknown=baseFiltered.length-withLogistics;
   // Devoluções abertas vs. total encontrado no recorte (item 5) — ver isCaseOpen em
   // lib/returns-client.ts para a regra por plataforma (ML binário opened/closed; Shopee
   // heurística conservadora sobre o enum documentado).
-  const open=filtered.filter(isCaseOpen).length;
-  const withMoney=filtered.filter(c=>c.financial.refund_amount||c.financial.seller_compensation).length;
+  const open=baseFiltered.filter(isCaseOpen).length;
+  const withMoney=baseFiltered.filter(c=>c.financial.refund_amount||c.financial.seller_compensation).length;
   const byCurrency=new Map<string,number>();
-  for(const c of filtered){
+  for(const c of baseFiltered){
    const amount=Number(c.financial.refund_amount);
    if(!amount)continue;
    const currency=c.financial.currency||"BRL";
    byCurrency.set(currency,(byCurrency.get(currency)||0)+amount);
   }
-  return {total:filtered.length,open,withLogistics,logisticsUnknown,physicalUnconfirmed,overdue,dueSoon,deadlineUnknown,withMoney,byCurrency};
- },[filtered,now]);
+  return {total:baseFiltered.length,open,withLogistics,logisticsUnknown,physicalUnconfirmed,overdue,dueSoon,urgent,deadlineUnknown,withMoney,byCurrency};
+ },[baseFiltered,now]); // eslint-disable-line react-hooks/exhaustive-deps
 
  return <div className="cmv-area returns-area">
-  <header className="cmv-head"><div><p className="eyebrow">CENTRAL DE DEVOLUÇÕES</p><h1>Mercado Livre e Shopee</h1><p>Leitura somente — nenhuma operação de escrita nos marketplaces. Dados ausentes aparecem como "—", nunca como zero.</p></div>
-   <div className="head-actions">
-    {(lastSuccessAt||lastAttemptAt)&&<span className="returns-last-sync">
-     {lastSuccessAt?<>Atualizado em {fmtDate(lastSuccessAt)}</>:<>Nenhuma atualização bem-sucedida ainda</>}
-     {lastAttemptAt&&lastAttemptAt!==lastSuccessAt&&<> · última tentativa {fmtDate(lastAttemptAt)}{staleAfterError?" (falhou — dados abaixo são da última atualização bem-sucedida)":""}</>}
-    </span>}
-    <button className="secondary" onClick={load} disabled={simulated||loading}>{loading?"Atualizando…":"Atualizar agora"}</button>
+  <header className="returns-v2-head">
+   <div><p className="eyebrow">CENTRAL DE DEVOLUÇÕES</p><h1>Central de Devoluções</h1><p>Mercado Livre e Shopee · leitura somente — nenhuma operação de escrita nos marketplaces.</p></div>
+   <div className="returns-v2-connections">
+    {coverage.map(c=><span className="returns-v2-connection" key={c.platform}><i className={`dot ${c.status}`}/>{c.platform==="shopee"?"Shopee":"Mercado Livre"} — {c.status==="complete"?"completo":c.status==="partial"?"parcial":"indisponível"}</span>)}
+    <span className="returns-v2-sync">{lastSuccessAt?<>Atualizado em {fmtDate(lastSuccessAt)}</>:<>Nenhuma atualização bem-sucedida ainda</>}{lastAttemptAt&&lastAttemptAt!==lastSuccessAt&&<> · última tentativa {fmtDate(lastAttemptAt)}{staleAfterError?" (falhou)":""}</>}</span>
+    <button className="primary" onClick={load} disabled={simulated||loading}>{loading?"Atualizando…":"Atualizar agora"}</button>
    </div>
   </header>
 
   {import.meta.env.DEV&&<section className="returns-dev-toggle">
    <button className={simulated?"secondary active":"secondary"} onClick={toggleSimulated}>{simulated?"Sair do modo simulado":"Carregar exemplo simulado (desenvolvimento)"}</button>
    {simulated&&<span className="returns-sim-flag">DADOS SIMULADOS — não reflete lojas reais, só para testar a interface</span>}
+  </section>}
+
+  <section className="returns-v2-hero">
+   <div className="returns-v2-hero-icon" aria-hidden="true">⦿</div>
+   <div className="returns-v2-hero-num">{dash(kpis.urgent)}</div>
+   <div><h2>caso(s) pedem ação agora</h2><p>Vencidos ou vencendo em até 3 dias · casos observados</p></div>
+  </section>
+
+  <section className="returns-v2-kpis" aria-label="Indicadores">
+   <article className="returns-v2-kpi"><strong>{dash(kpis.total)}</strong><small>devoluções no recorte</small></article>
+   <article className="returns-v2-kpi"><strong>{dash(kpis.open)}</strong><small>abertas</small></article>
+   <article className="returns-v2-kpi danger"><strong>{dash(kpis.overdue)}</strong><small>prazos vencidos</small></article>
+   <article className="returns-v2-kpi warn"><strong>{dash(kpis.dueSoon)}</strong><small>prazos próximos (3 dias)</small></article>
+   <article className="returns-v2-kpi"><strong>{dash(kpis.physicalUnconfirmed)}</strong><small>recebimento físico não confirmado</small></article>
+   <article className="returns-v2-kpi"><strong>{dash(kpis.withMoney)}</strong><small>a conciliar financeiramente</small></article>
+   <article className="returns-v2-kpi"><strong>{dash(kpis.deadlineUnknown)}</strong><small>prazo desconhecido</small></article>
+   <article className="returns-v2-kpi"><strong>{dash(kpis.logisticsUnknown)}</strong><small>logística desconhecida</small></article>
+   <article className="returns-v2-kpi money"><strong>{hasAnyData?(Array.from(kpis.byCurrency.entries()).map(([cur,v])=>money(v,cur)).join(" + ")||money(0)):"—"}</strong><small>valor envolvido</small></article>
+  </section>
+
+  <section className="returns-v2-filters">
+   <select value={platformFilter} onChange={e=>setPlatformFilter(e.target.value as typeof platformFilter)} aria-label="Marketplace"><option value="todos">Todos os marketplaces</option><option value="mercado_livre">Mercado Livre</option><option value="shopee">Shopee</option></select>
+   <select value={physicalFilter} onChange={e=>setPhysicalFilter(e.target.value as typeof physicalFilter)} aria-label="Recebimento físico"><option value="todos">Qualquer recebimento</option><option value="unknown">Desconhecido</option><option value="pending_confirmation">Pendente</option><option value="confirmed">Confirmado</option><option value="disputed">Em disputa</option></select>
+   <label className="returns-v2-search"><span aria-hidden="true">⌕</span><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar pedido, devolução ou claim" aria-label="Buscar pedido, devolução ou claim"/></label>
+   <button className="secondary" onClick={()=>setMoreFilters(v=>!v)} aria-expanded={moreFilters}>Mais filtros</button>
+  </section>
+
+  {moreFilters&&<section className="returns-v2-filters-more">
+   <label>Período<select value={periodDays} onChange={e=>setPeriodDays(Number(e.target.value))}><option value={15}>Últimos 15 dias</option><option value={30}>Últimos 30 dias</option><option value={60}>Últimos 60 dias</option></select></label>
+   <label>Status bruto do provedor<input value={status} onChange={e=>setStatus(e.target.value)} placeholder="ex.: opened, CANCELLED"/></label>
+   <label>Situação financeira<select value={financialFilter} onChange={e=>setFinancialFilter(e.target.value as typeof financialFilter)}><option value="todos">Todas</option><option value="com_valor">Com valor/compensação</option><option value="sem_valor">Sem valor informado</option></select></label>
+   <button className="secondary" onClick={load} disabled={simulated||loading}>Aplicar</button>
+   <span className="returns-v2-apply-note">Período e status bruto são parâmetros da consulta real — exigem clique em &ldquo;Aplicar&rdquo; para refazer a busca aos marketplaces.</span>
   </section>}
 
   <section className="returns-coverage">
@@ -255,87 +317,75 @@ export default function ReturnsCenterView(){
    {requestErrors.length>0&&<div className="returns-coverage-row status-unavailable"><span className="market-badge">!</span><div><strong>{staleAfterError?"Dados desatualizados":"Erro de consulta"}</strong><ul>{requestErrors.map((e,i)=><li key={i}>{e}</li>)}</ul></div></div>}
   </section>
 
-  <section className="cmv-filters returns-filters panel">
-   <label>Marketplace<select value={platformFilter} onChange={e=>setPlatformFilter(e.target.value as typeof platformFilter)}><option value="todos">Todos</option><option value="mercado_livre">Mercado Livre</option><option value="shopee">Shopee</option></select></label>
-   <label>Período<select value={periodDays} onChange={e=>setPeriodDays(Number(e.target.value))}><option value={15}>Últimos 15 dias</option><option value={30}>Últimos 30 dias</option><option value={60}>Últimos 60 dias</option></select></label>
-   <label>Status (bruto do provedor)<input value={status} onChange={e=>setStatus(e.target.value)} placeholder="ex.: opened, CANCELLED"/></label>
-   <label>Prazo<select value={deadlineFilter} onChange={e=>setDeadlineFilter(e.target.value as typeof deadlineFilter)}><option value="todos">Todos</option><option value="vencido">Vencidos</option><option value="proximo">Próximos 3 dias</option></select></label>
-   <label>Recebimento físico<select value={physicalFilter} onChange={e=>setPhysicalFilter(e.target.value as typeof physicalFilter)}><option value="todos">Todos</option><option value="unknown">Desconhecido</option><option value="pending_confirmation">Pendente</option><option value="confirmed">Confirmado</option><option value="disputed">Em disputa</option></select></label>
-   <label>Situação financeira<select value={financialFilter} onChange={e=>setFinancialFilter(e.target.value as typeof financialFilter)}><option value="todos">Todas</option><option value="com_valor">Com valor/compensação</option><option value="sem_valor">Sem valor informado</option></select></label>
-   <label>Pesquisar pedido/claim<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="número do pedido ou claim"/></label>
-   <button className="secondary" onClick={load} disabled={simulated||loading}>Aplicar</button>
-  </section>
+  <nav className="returns-v2-tabs" role="tablist" aria-label="Filtrar por status">
+   {TABS.map(([t,label])=><button key={t} type="button" role="tab" className={t===tab?"returns-v2-tab active":"returns-v2-tab"} aria-pressed={t===tab} aria-selected={t===tab} onClick={()=>setTab(t)}>{label} <b>{baseFiltered.filter(c=>matchTab(c,t)).length}</b></button>)}
+  </nav>
 
-  <section className="cmv-kpis returns-kpis">
-   <article className="panel"><span>DEVOLUÇÕES NO RECORTE</span><strong>{dash(kpis.total)}</strong><small>após os filtros aplicados (inclui abertas e encerradas)</small></article>
-   <article className="panel"><span>DEVOLUÇÕES ABERTAS</span><strong>{dash(kpis.open)}</strong><small>status do provedor ainda não encerrado</small></article>
-   <article className="panel"><span>COM LOGÍSTICA EM ANDAMENTO</span><strong>{dash(kpis.withLogistics)}</strong><small>envio/retorno sinalizado pelo provedor</small></article>
-   <article className="panel"><span>LOGÍSTICA DESCONHECIDA</span><strong>{dash(kpis.logisticsUnknown)}</strong><small>provedor não informou status logístico</small></article>
-   <article className="panel"><span>RECEBIMENTO FÍSICO NÃO CONFIRMADO</span><strong>{dash(kpis.physicalUnconfirmed)}</strong><small>status do marketplace não comprova recebimento</small></article>
-   <article className="panel"><span>PRAZOS VENCIDOS</span><strong>{dash(kpis.overdue)}</strong><small>pelo menos um prazo no passado</small></article>
-   <article className="panel"><span>PRAZOS PRÓXIMOS</span><strong>{dash(kpis.dueSoon)}</strong><small>vencem em até 3 dias</small></article>
-   <article className="panel"><span>PRAZO DESCONHECIDO</span><strong>{dash(kpis.deadlineUnknown)}</strong><small>provedor não informou nenhum prazo</small></article>
-   <article className="panel"><span>A CONCILIAR FINANCEIRAMENTE</span><strong>{dash(kpis.withMoney)}</strong><small>tem valor/compensação, sem conferência interna ainda</small></article>
-   <article className="panel returns-kpi-money"><span>VALOR ENVOLVIDO</span><strong>{hasAnyData?Array.from(kpis.byCurrency.entries()).map(([cur,v])=>money(v,cur)).join(" + ")||money(0):"—"}</strong><small>soma do refund_amount informado pelo provedor</small></article>
-  </section>
-
-  <section className="panel cmv-table returns-table">
-   <div className="table-head"><strong>{filtered.length} caso(s)</strong><span>clique numa linha para ver detalhes</span></div>
-   <div className="cmv-columns returns-columns"><span>Marketplace</span><span>Pedido</span><span>Devolução</span><span>Status</span><span>Prazo mais próximo</span><span>Recebimento físico (FG Auto Shop)</span><span>Checkpoint logístico (marketplace)</span><span>Valor</span><span>Situação financeira</span><span>Última observação</span></div>
-   {loading?<div className="loading">Carregando…</div>
-    :filtered.length?filtered.map(c=>{
-     const nextDeadlineObj=c.deadlines.slice().sort((a,b)=>a.at.localeCompare(b.at))[0]||null;
-     const overdue=nextDeadlineObj&&new Date(nextDeadlineObj.at).getTime()<now;
-     return <button className="returns-row cmv-columns returns-columns" key={c.case_key} onClick={()=>setDetail(c)}>
-      <span><span className={`market-badge ${c.platform==="shopee"?"shopee":"ml"}`}>{c.platform==="shopee"?"S":"ML"}</span></span>
-      <span>{c.order_ids.join(", ")||"—"}</span>
-      <span>{c.return_id}</span>
-      <span className="status-badge">{c.provider_status||"—"}</span>
-      {/* CORREÇÃO (revisão ChatGPT Work, 08/12/2026, item 9) — "Prazo desconhecido" explícito em
-          vez de "—" quando o provedor não informou nenhum prazo, e responsável (actor) sempre
-          visível na própria tabela, não só no modal de detalhe. */}
-      <span className={overdue?"returns-deadline overdue":"returns-deadline"}>{nextDeadlineObj?`${fmtDate(nextDeadlineObj.at)} (${actorLabel[nextDeadlineObj.actor]})`:"Prazo desconhecido"}</span>
-      <span className={`returns-physical physical-${c.physical_receipt.status}`}>{physicalLabel[c.physical_receipt.status]}</span>
-      <span>{logisticsCheckpointLabel[c.logistics_checkpoint.status||""]||"—"}</span>
-      <span>{c.financial.refund_amount?money(Number(c.financial.refund_amount),c.financial.currency||"BRL"):"—"}</span>
-      <span>{c.financial.seller_compensation||"—"}</span>
-      <span>{fmtDate(c.observed_at)}</span>
-     </button>;
-    })
-    :allComplete?<div className="cmv-empty"><span>↩</span><strong>Nenhuma devolução encontrada com cobertura confirmada</strong><p>A consulta foi concluída no recorte atual, para {platformFilter==="todos"?"todas as plataformas selecionadas":"a plataforma selecionada"}, e não retornou casos — isto é diferente de "consulta indisponível" ou "cobertura incompleta".</p></div>
-    :allUnavailable?<div className="cmv-empty"><span>⚠</span><strong>Integração indisponível</strong><p>Nenhum dos conectores relevantes retornou cobertura confirmada. Conecte as contas em Comercial → marketplaces antes de confiar neste painel.</p></div>
-    :anyIncomplete?<div className="cmv-empty"><span>⚠</span><strong>Cobertura incompleta — não é possível confirmar ausência de devoluções</strong><p>Pelo menos uma plataforma selecionada está com cobertura parcial ou indisponível (ver painel de cobertura acima). Zero casos aqui NÃO significa zero devoluções reais — só que a consulta não terminou ou falhou parcialmente.</p></div>
-    :<div className="cmv-empty"><span>⚠</span><strong>Erro de consulta</strong><p>Não foi possível confirmar se há devoluções — ver mensagens de erro acima.</p></div>}
-  </section>
-
-  {detail&&<div className="modal-wrap" onClick={()=>setDetail(null)}>
-   <div className="modal modal-wide returns-detail" onClick={e=>e.stopPropagation()}>
-    <div className="modal-head"><h2>{detail.platform==="shopee"?"Shopee":"Mercado Livre"} · {detail.return_id}</h2><button onClick={()=>setDetail(null)}>×</button></div>
-    <div className="returns-detail-grid">
-     <div><span>Pedido(s)</span><strong>{detail.order_ids.join(", ")||"—"}</strong></div>
-     <div><span>Pacote/rastreio</span><strong>{detail.parcel_ids.join(", ")||"—"}</strong></div>
-     <div><span>Status bruto do provedor</span><strong>{detail.provider_status||"—"}</strong></div>
-     <div><span>Status logístico</span><strong>{detail.logistics_status||"—"}</strong></div>
-     <div><span>Recebimento físico (FG Auto Shop)</span><strong>{physicalLabel[detail.physical_receipt.status]}{detail.physical_receipt.evidence_ref?` (${detail.physical_receipt.evidence_ref})`:""}</strong></div>
-     <div><span>Checkpoint logístico (marketplace)</span><strong>{logisticsCheckpointLabel[detail.logistics_checkpoint.status||""]||"—"}{detail.logistics_checkpoint.source_field?` (${detail.logistics_checkpoint.source_field})`:""}</strong></div>
-     <div><span>Conciliação financeira interna</span><strong>{detail.financial.reconciled===null?"ainda não conferida":detail.financial.reconciled?"conciliado":"pendente"}</strong></div>
-     <div><span>Valor do reembolso</span><strong>{detail.financial.refund_amount?money(Number(detail.financial.refund_amount),detail.financial.currency||"BRL"):"—"}</strong></div>
-     <div><span>Compensação ao vendedor</span><strong>{detail.financial.seller_compensation||"—"}</strong></div>
-     <div><span>Observado em</span><strong>{fmtDate(detail.observed_at)}</strong></div>
-    </div>
-    <div className="returns-detail-deadlines"><strong>Prazos conhecidos</strong>{detail.deadlines.length?<ul>{detail.deadlines.map((d,i)=><li key={i}>{fmtDate(d.at)} — {d.kind} ({actorLabel[d.actor]})</li>)}</ul>:<p>Nenhum prazo informado pelo provedor.</p>}</div>
-    <details className="returns-detail-raw"><summary>Dados brutos da API (debug)</summary><pre>{JSON.stringify(detail.raw,null,2)}</pre></details>
-    <p className="returns-detail-note">Histórico completo de ações (actions-history/status-history no Mercado Livre) ainda não é buscado automaticamente nesta tela — fica como limitação conhecida desta primeira versão da Central, não uma omissão silenciosa.</p>
+  <section className={detail?"returns-v2-operation":"returns-v2-operation no-detail"}>
+   <div className="returns-v2-list panel">
+    <div className="returns-v2-columns"><span>Pedido / devolução</span><span>Status</span><span>Prazo</span><span>Valor</span><span>Situação financeira</span><span/></div>
+    {loading?<div className="loading">Carregando…</div>
+     :filtered.length?filtered.map(c=>{
+      const nextDeadlineObj=c.deadlines.slice().sort((a,b)=>a.at.localeCompare(b.at))[0]||null;
+      const overdue=nextDeadlineObj&&new Date(nextDeadlineObj.at).getTime()<now;
+      const soon=!overdue&&nextDeadlineObj&&isDueSoon(c);
+      const primaryId=c.order_ids[0]||c.return_id;
+      const secondaryId=c.order_ids[0]?c.return_id:null;
+      return <button className={overdue?"returns-v2-row overdue":"returns-v2-row"} key={c.case_key} onClick={()=>setDetail(c)} aria-pressed={detail?.case_key===c.case_key}>
+       <span className="returns-v2-order"><span className={`market-badge ${c.platform==="shopee"?"shopee":"ml"}`}>{c.platform==="shopee"?"S":"ML"}</span><span><strong>{primaryId}</strong>{secondaryId&&<small>{secondaryId}</small>}</span></span>
+       <span className="returns-v2-status"><span className="status-badge">{c.provider_status||"—"}</span></span>
+       <span className={overdue?"returns-v2-date overdue":soon?"returns-v2-date soon":"returns-v2-date"}>{nextDeadlineObj?fmtDate(nextDeadlineObj.at):"Prazo desconhecido"}{nextDeadlineObj&&<small>{overdue?"Vencido":soon?"Vence em até 3 dias":""} · ação do {actorLabel[nextDeadlineObj.actor]}</small>}</span>
+       <span className="returns-v2-value">{c.financial.refund_amount?money(Number(c.financial.refund_amount),c.financial.currency||"BRL"):"—"}</span>
+       <span className="returns-v2-financial"><span className={`returns-v2-pill ${financialTone(c)}`}>{c.financial.seller_compensation||(c.financial.reconciled?"Conferido":"Desconhecido")}</span></span>
+       <span className="returns-v2-arrow" aria-hidden="true">›</span>
+      </button>;
+     })
+     :allComplete?<div className="cmv-empty"><span>↩</span><strong>Nenhuma devolução encontrada com cobertura confirmada</strong><p>A consulta foi concluída no recorte atual, para {platformFilter==="todos"?"todas as plataformas selecionadas":"a plataforma selecionada"}, e não retornou casos — isto é diferente de "consulta indisponível" ou "cobertura incompleta".</p></div>
+     :allUnavailable?<div className="cmv-empty"><span>⚠</span><strong>Integração indisponível</strong><p>Nenhum dos conectores relevantes retornou cobertura confirmada. Conecte as contas em Comercial → marketplaces antes de confiar neste painel.</p></div>
+     :anyIncomplete?<div className="cmv-empty"><span>⚠</span><strong>Cobertura incompleta — não é possível confirmar ausência de devoluções</strong><p>Pelo menos uma plataforma selecionada está com cobertura parcial ou indisponível (ver painel de cobertura acima). Zero casos aqui NÃO significa zero devoluções reais — só que a consulta não terminou ou falhou parcialmente.</p></div>
+     :<div className="cmv-empty"><span>⚠</span><strong>Erro de consulta</strong><p>Não foi possível confirmar se há devoluções — ver mensagens de erro acima.</p></div>}
+    <div className="returns-v2-listfoot">{filtered.length} de {baseFiltered.length} casos observados · {simulated?"Dados simulados":"Dados reais"} · {allComplete?"Cobertura completa":allUnavailable?"Cobertura indisponível":anyIncomplete?"Cobertura parcial":"Cobertura desconhecida"}</div>
    </div>
-  </div>}
+
+   {detail&&<aside className="returns-v2-detail panel" aria-label="Detalhes da devolução">
+    <div className="returns-v2-detail-head"><span>Detalhes da devolução</span><button onClick={()=>setDetail(null)} aria-label="Fechar detalhes">×</button></div>
+    <div className="returns-v2-detail-body">
+     <div className="returns-v2-detail-order"><span className={`market-badge ${detail.platform==="shopee"?"shopee":"ml"}`}>{detail.platform==="shopee"?"S":"ML"}</span><div><h2>{detail.order_ids[0]||detail.return_id}</h2><small>{detail.return_id}</small></div><span className="status-badge">{detail.provider_status||"—"}</span></div>
+     <dl className="returns-v2-facts">
+      <div><dt>Marketplace</dt><dd>{detail.platform==="shopee"?"Shopee":"Mercado Livre"}</dd></div>
+      <div><dt>Pacote/rastreio</dt><dd>{detail.parcel_ids.join(", ")||"—"}</dd></div>
+      <div><dt>Prazo</dt><dd>{detail.deadlines.length?detail.deadlines.slice().sort((a,b)=>a.at.localeCompare(b.at)).map((d,i)=><span key={i}>{fmtDate(d.at)} — {d.kind} ({actorLabel[d.actor]})<br/></span>):"Nenhum prazo informado pelo provedor"}</dd></div>
+      <div><dt>Valor</dt><dd>{detail.financial.refund_amount?money(Number(detail.financial.refund_amount),detail.financial.currency||"BRL"):"—"}</dd></div>
+      <div><dt>Recebimento físico (FG Auto Shop)</dt><dd>{physicalLabel[detail.physical_receipt.status]}{detail.physical_receipt.evidence_ref?` (${detail.physical_receipt.evidence_ref})`:""}</dd></div>
+      <div><dt>Responsável pela próxima ação</dt><dd>{detail.deadlines[0]?actorLabel[detail.deadlines[0].actor]:"—"}</dd></div>
+      <div><dt>Checkpoint logístico (marketplace)</dt><dd>{logisticsCheckpointLabel[detail.logistics_checkpoint.status||""]||"—"}{detail.logistics_checkpoint.source_field?` (${detail.logistics_checkpoint.source_field})`:""}</dd></div>
+      <div><dt>Compensação ao vendedor</dt><dd>{detail.financial.seller_compensation||"—"}</dd></div>
+      <div><dt>Conciliação financeira interna</dt><dd>{detail.financial.reconciled===null?"ainda não conferida":detail.financial.reconciled?"conciliado":"pendente"}</dd></div>
+      <div><dt>Observado em</dt><dd>{fmtDate(detail.observed_at)}</dd></div>
+     </dl>
+     <div className="note">Fechamento no marketplace não confirma recebimento físico nem conciliação financeira.</div>
+     <h3 className="returns-v2-timeline-title">Prazos conhecidos</h3>
+     {detail.deadlines.length?<ul className="returns-v2-deadline-list">{detail.deadlines.map((d,i)=><li key={i}>{fmtDate(d.at)} — {d.kind} ({actorLabel[d.actor]})</li>)}</ul>:<p>Nenhum prazo informado pelo provedor.</p>}
+     <details className="returns-detail-raw"><summary>Dados brutos da API (debug)</summary><pre>{JSON.stringify(detail.raw,null,2)}</pre></details>
+     <p className="returns-detail-note">Histórico completo de ações (actions-history/status-history no Mercado Livre) ainda não é buscado automaticamente nesta tela — fica como limitação conhecida desta primeira versão da Central, não uma omissão silenciosa.</p>
+    </div>
+   </aside>}
+  </section>
  </div>;
+}
+
+function financialTone(c:ReturnCase):string{
+ if(c.financial.reconciled)return "good";
+ if(c.financial.seller_compensation==="PENDING_REQUEST")return "pending";
+ if(!c.financial.refund_amount&&!c.financial.seller_compensation)return "";
+ return "pending";
 }
 
 const physicalLabel:Record<ReturnCase["physical_receipt"]["status"],string>={
  unknown:"Desconhecido",pending_confirmation:"Pendente",confirmed:"Confirmado",disputed:"Em disputa",
 };
 // Responsável pelo próximo prazo (revisão ChatGPT Work, 08/12/2026, item 9) — surge tanto na
-// tabela quanto no modal de detalhe, nunca só neste último.
+// tabela quanto no painel de detalhe, nunca só neste último.
 const actorLabel:Record<ReturnCase["deadlines"][number]["actor"],string>={
  buyer:"comprador",seller:"vendedor",carrier:"transportadora",platform:"marketplace",unknown:"desconhecido",
 };
