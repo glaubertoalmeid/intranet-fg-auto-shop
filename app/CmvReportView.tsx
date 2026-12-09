@@ -5,21 +5,23 @@ import {needsAttention} from "../lib/cmv-client";
 
 type Status={configured:boolean;connected:boolean;clientId:string;companyId:string;lastError:string;callbackUrl:string;webhookUrl:string};
 type Product={product_id:string;sku:string;product_name:string;quantity:number;revenue:number;cmv:number;profit:number;margin:number;markup:number;costEstimated:boolean};
-type ProductByChannel={product_id:string;sku:string;product_name:string;channel:string;quantity:number;revenue:number;cmv:number;profit:number;margin:number;markup:number;costEstimated:boolean;costAbsent:boolean};
+type ProductByChannel={product_id:string;sku:string;product_name:string;channel:string;quantity:number;revenue:number;cmv:number;grossProfit:number;grossMarginPct:number;contributionMargin:number;contributionMarginPct:number;markup:number;costEstimated:boolean;costAbsent:boolean};
 type CostConfidence="confirmado"|"estimado"|"ausente";
-type MarginStatus="critical"|"warning"|"good"|"desconhecida";
-type MarginConfidence="definitiva"|"provisoria";
+type MarginStatus="negativa"|"abaixo_piso"|"abaixo_ideal"|"bom"|"desconhecida";
+type MarginConfidence="confiavel"|"provisoria";
 type Item={sale_id:string;item_id:string;channel_order_ref:string;sale_date:string;channel:string;product_name:string;sku:string;quantity:number;revenue:number;cost:number;commission:number;freight:number;discount:number;tax:number;netPayout:number;result:number;margin:number;marginStatus:MarginStatus;costConfidence:CostConfidence;marginConfidence:MarginConfidence;feesPending:boolean};
 type OrdersTotals={revenue:number;commission:number;freight_cost:number;other_fees:number;tax:number;netPayout:number;result:number;orderCount:number;ticketMedio:number;margin:number};
 type Filters={channels:string[];brands:string[];categories:string[];sellers:string[]};
-type SourceState="nunca_consultada"|"indisponivel"|"falha"|"parcial"|"integral";
-type SourceStatus={state:SourceState;lastSuccessAt:string|null;lastAttemptAt:string|null;note:string};
+type SourceState="nunca_consultada"|"indisponivel"|"falha"|"sucesso";
+type CoverageState="completa"|"parcial"|"desconhecida";
+type SourceStatus={state:SourceState;coverage:CoverageState|null;lastSuccessAt:string|null;lastAttemptAt:string|null;stale:boolean;syncedWindow:string|null;note:string};
 type SyncStatus={bling:SourceStatus;shopee:SourceStatus;mercado_livre:SourceStatus};
-type Report={products:Product[];productsByChannel:ProductByChannel[];items:Item[];itemCount:number;skuCount:number;totals:{revenue:number;cmv:number;profit:number;margin:number};ordersTotals:OrdersTotals;filters:Filters;syncStatus:SyncStatus};
+type CostCoverage={confirmedShare:number;totalRevenue:number};
+type Report={products:Product[];productsByChannel:ProductByChannel[];items:Item[];itemCount:number;skuCount:number;costCoverage:CostCoverage;totals:{revenue:number;cmv:number;profit:number;margin:number};ordersTotals:OrdersTotals;filters:Filters;syncStatus:SyncStatus};
 type MarginConfig={channel:string;tax_rate:number;margin_min:number;margin_ideal:number;active:boolean};
 type Dre={receitaBruta:number;impostosVendas:number;receitaLiquida:number;cmv:number;lucroBruto:number;comissaoFrete:number;despesasOperacionais:number;resultadoOperacional:number;receitasFinanceiras:number;despesasFinanceiras:number;resultadoFinanceiro:number;resultadoAntesNaoOp:number;receitasNaoOperacionais:number;despesasNaoOperacionais:number;resultadoNaoOperacional:number;resultadoAntesImpostoLucro:number;impostosSobreLucro:number;lucroLiquido:number;margemLiquida:number;categorias:{linha:string;categoria:string;total:number}[];semCategoria:{count:number;total:number};foraDre:number;totalLancamentosDespesas:number};
 type View="visao_geral"|"pedidos"|"produtos"|"alertas"|"dre"|"regras";
-type QuickFilter="todos"|"negativa"|"critico"|"atencao"|"custo_desconhecido"|"taxa_pendente";
+type QuickFilter="todos"|"negativa"|"abaixo_piso"|"abaixo_ideal"|"custo_desconhecido"|"taxa_pendente";
 const money=(v:number)=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(v);
 const pct=(v:number)=>`${(v||0).toFixed(1).replace(".",",")}%`;
 const dt=(v:string|null)=>v?new Date(v).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
@@ -39,11 +41,33 @@ function ChannelTag({channel}:{channel:string}){
 }
 
 const sourceLabel:Record<string,string>={bling:"Bling",shopee:"Shopee",mercado_livre:"Mercado Livre"};
-const stateLabel:Record<SourceState,string>={nunca_consultada:"Nunca consultada",indisponivel:"Indisponível",falha:"Falha na última tentativa",parcial:"Cobertura parcial",integral:"Atualizado"};
-const stateTone:Record<SourceState,"neutral"|"critical"|"warning"|"good">={nunca_consultada:"neutral",indisponivel:"critical",falha:"critical",parcial:"warning",integral:"good"};
+const stateLabel:Record<SourceState,string>={nunca_consultada:"Nunca consultada",indisponivel:"Indisponível",falha:"Falha na última tentativa",sucesso:"Sincronizada"};
+const stateTone:Record<SourceState,"neutral"|"critical"|"warning"|"good">={nunca_consultada:"neutral",indisponivel:"critical",falha:"critical",sucesso:"good"};
+const coverageLabel:Record<CoverageState,string>={completa:"Cobertura completa",parcial:"Cobertura parcial",desconhecida:"Cobertura desconhecida (log sem marcador)"};
+const coverageTone:Record<CoverageState,"warning"|"good">={completa:"good",parcial:"warning",desconhecida:"warning"};
+const marginStatusLabel:Record<MarginStatus,string>={negativa:"Margem negativa",abaixo_piso:"Abaixo do piso",abaixo_ideal:"Abaixo da meta ideal",bom:"Saudável",desconhecida:"Desconhecida"};
 
 function HeroIcon(){
  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15l3.5-4 3 2.5L19 8"/></svg>;
+}
+// Mesmo conjunto outline (20px, stroke 1.7) usado no hero — um ícone por indicador, pedido
+// pela revisão visual (não existe no protótipo, que só usa texto+número nos cards).
+const kpiIcons:Record<string,string>={
+ faturamento:'<path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 5-6"/>',
+ repasse:'<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/>',
+ contribuicao:'<path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+ margem:'<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
+ contagem:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+ conciliacao:'<path d="M3 11l18-5v12L3 14z"/><path d="M11.6 16.1L5 19l1-5.5"/>',
+ negativa:'<path d="M3 12h18"/><path d="m17 18 4-6-4-6"/>',
+ piso:'<path d="M3 20h18"/><path d="M7 20V10l5-6 5 6v10"/>',
+ ideal:'<path d="M12 2v6"/><path d="m8 6 4 4 4-4"/><path d="M4 20h16"/>',
+ custo:'<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10a2.5 2.5 0 0 1 2.5-2h1A2.5 2.5 0 0 1 15 10a2.5 2.5 0 0 1-2.5 2.5h-1A2.5 2.5 0 0 0 9 15a2.5 2.5 0 0 0 2.5 2h1A2.5 2.5 0 0 0 15 15"/>',
+ taxa:'<path d="M4 4h16v16H4z"/><path d="m9 15 6-6"/><circle cx="9.5" cy="9.5" r="1"/><circle cx="14.5" cy="14.5" r="1"/>',
+ repasse_div:'<path d="M7 7h10v10"/><path d="M17 7 7 17"/>',
+};
+function KpiIcon({name}:{name:keyof typeof kpiIcons}){
+ return <svg className="rentab-kpi-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{__html:kpiIcons[name]}}/>;
 }
 
 /** Diagnóstico textual por item — só descreve o que já está calculado; não decide nada,
@@ -51,8 +75,9 @@ function HeroIcon(){
 function diagnose(o:Item):string{
  const reasons:string[]=[];
  if(o.marginStatus==="desconhecida")reasons.push("margem não pode ser calculada com confiança (custo ausente)");
- else if(o.marginStatus==="critical")reasons.push(o.result<0?"margem negativa":"margem abaixo do piso configurado");
- else if(o.marginStatus==="warning")reasons.push("margem abaixo do ideal configurado");
+ else if(o.marginStatus==="negativa")reasons.push("margem negativa (prejuízo neste item)");
+ else if(o.marginStatus==="abaixo_piso")reasons.push("margem positiva, mas abaixo do piso configurado");
+ else if(o.marginStatus==="abaixo_ideal")reasons.push("margem acima do piso, mas abaixo da meta ideal");
  if(o.costConfidence==="ausente")reasons.push("custo do produto não encontrado (provavelmente nunca comprado no Bling)");
  else if(o.costConfidence==="estimado")reasons.push("custo estimado — não é o valor registrado na própria venda");
  if(o.feesPending)reasons.push("taxa do marketplace ainda não sincronizada");
@@ -73,6 +98,9 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
  const [dre,setDre]=useState<Dre|null>(null);
  const [itemSort,setItemSort]=useState<{key:keyof Item;dir:1|-1}>({key:"sale_date",dir:-1});
  const [productSort,setProductSort]=useState<{key:string;dir:1|-1}>({key:"revenue",dir:-1});
+ const [selectedItemKey,setSelectedItemKey]=useState<string|null>(null);
+ const [selectedProductKey,setSelectedProductKey]=useState<string|null>(null);
+ const [syncMenuOpen,setSyncMenuOpen]=useState(false);
 
  // Descarta resposta de uma chamada antiga quando um filtro novo já disparou outra —
  // sem isso, uma rede lenta podia sobrescrever o relatório atual com um período/filtro
@@ -303,9 +331,11 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
  }
  function matchesQuickFilter(o:Item,f:QuickFilter):boolean{
   switch(f){
-   case "negativa":return o.result<0;
-   case "critico":return o.marginStatus==="critical";
-   case "atencao":return o.marginStatus==="warning";
+   // 5 estados mutuamente exclusivos (lib/cmv-client.ts) — nenhum pedido conta em mais
+   // de um chip ao mesmo tempo, diferente do bug anterior (negativa dentro de "crítico").
+   case "negativa":return o.marginStatus==="negativa";
+   case "abaixo_piso":return o.marginStatus==="abaixo_piso";
+   case "abaixo_ideal":return o.marginStatus==="abaixo_ideal";
    case "custo_desconhecido":return o.costConfidence!=="confirmado";
    case "taxa_pendente":return o.feesPending;
    default:return true;
@@ -316,22 +346,42 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
  const totals=report?.totals||{revenue:0,cmv:0,profit:0,margin:0},products=report?.products||[],productsByChannel=report?.productsByChannel||[],filters=report?.filters||{channels:[],brands:[],categories:[],sellers:[]};
  const items=report?.items||[],ordersTotals=report?.ordersTotals||{revenue:0,commission:0,freight_cost:0,other_fees:0,tax:0,netPayout:0,result:0,orderCount:0,ticketMedio:0,margin:0};
  const itemCount=report?.itemCount||0,skuCount=report?.skuCount||0;
+ const costCoverage=report?.costCoverage||{confirmedShare:0,totalRevenue:0};
  const syncStatus=report?.syncStatus;
  const pendingShopee=items.some(o=>o.feesPending);
  const riskItems=items.filter(needsAttention);
+ // Indicadores agregados (Faturamento, Repasse, Margem de contribuição, Margem %) são
+ // "provisórios" sempre que nem toda a receita do recorte tem custo confirmado, ou existe
+ // taxa pendente — nunca escondidos, só sinalizados (revisão ChatGPT Work, item 2).
+ const aggregatesProvisional=costCoverage.confirmedShare<1||pendingShopee;
  const riskCounts={
-  negativa:items.filter(o=>o.result<0).length,
-  critico:items.filter(o=>o.marginStatus==="critical").length,
+  negativa:items.filter(o=>o.marginStatus==="negativa").length,
+  abaixoPiso:items.filter(o=>o.marginStatus==="abaixo_piso").length,
+  abaixoIdeal:items.filter(o=>o.marginStatus==="abaixo_ideal").length,
   custoDesconhecido:items.filter(o=>o.costConfidence!=="confirmado").length,
   taxaPendente:items.filter(o=>o.feesPending).length,
  };
  const filteredItems=sortRows(items.filter(o=>matchesQuickFilter(o,quickFilter)),itemSort as {key:string;dir:number});
  const productRows=byChannel?productsByChannel:products;
  const sortedProducts=sortRows(productRows,productSort);
+ const itemKey=(o:Item)=>`${o.sale_id}-${o.item_id}`;
+ const productKey=(p:Product|ProductByChannel)=>`${p.product_id}-${p.sku}-${byChannel?(p as ProductByChannel).channel:""}`;
+ const selectedItem=filteredItems.find(o=>itemKey(o)===selectedItemKey)||filteredItems[0]||null;
+ const selectedProduct=sortedProducts.find(p=>productKey(p)===selectedProductKey)||sortedProducts[0]||null;
 
- return <div className="cmv-area rentab-area"><header className="cmv-head"><div><p className="eyebrow">GESTÃO DE RENTABILIDADE</p><h1>Central de Rentabilidade e Repasse</h1><p>Vendas, custos, comissão, frete e resultado líquido por item, integrados ao Bling e às APIs de marketplace.</p></div><div className="head-actions">{isMaster&&<button className="secondary" onClick={()=>setSettings(true)}>⚙ Configurar Bling</button>}<button className="secondary" disabled={busy} onClick={backfillCost} title="Recalcula o custo de kits e produtos que ficaram zerados (soma dos componentes)">{busy?"…":"↻ Custos de kits"}</button><button className="secondary" disabled={busy} onClick={backfillFees} title="Completa comissão/frete dos pedidos que foram sincronizados antes dessas colunas existirem">{busy?"…":"↻ Taxas antigas"}</button><button className="secondary" disabled={busy} onClick={syncShopeeFees} title="Completa comissão/frete dos pedidos Shopee direto na API deles (o Bling não forma esse dado pra Shopee) e detecta cancelamento">{busy?"…":"↻ Taxas Shopee"}</button><button className="secondary" disabled={busy} onClick={checkMlStatus} title="Confere status real no Mercado Livre — o Bling não reflete cancelamento feito do lado do ML">{busy?"…":"↻ Status Mercado Livre"}</button><button className="secondary" disabled={busy} onClick={syncDreExpenses} title="Sincroniza as despesas (contas a pagar) do Bling, com categoria já resolvida, pra montar o DRE">{busy?"…":"↻ Despesas (DRE)"}</button><button className="primary" disabled={!status?.configured||busy} onClick={status?.connected?sync:connect}>{status?.connected?(busy?"Sincronizando…":"↻ Sincronizar vendas"):"Conectar ao Bling"}</button></div></header>
- <section className={status?.connected?"bling-banner connected":"bling-banner"}><span>{status?.connected?"✓":"B"}</span><div><strong>{status?.connected?"Bling conectado":"Conecte o Bling para gerar o relatório"}</strong><p>{status?.connected?"A integração está autorizada. A próxima sincronização importará vendas, produtos e custos.":"Use o aplicativo Bling com acesso de leitura a Produtos e Pedidos de venda."}</p></div>{status?.connected&&<small>Conexão ativa</small>}</section>
+ return <div className="cmv-area rentab-area"><header className="cmv-head rentab-head-compact"><div><p className="eyebrow">GESTÃO DE RENTABILIDADE</p><h1>Central de Rentabilidade e Repasse</h1></div><div className="head-actions"><div className="rentab-sync-menu-wrap">
+   <button className="secondary" onClick={()=>setSyncMenuOpen(v=>!v)}>⚙ Sincronização {syncMenuOpen?"▴":"▾"}</button>
+   {syncMenuOpen&&<><div className="rentab-sync-menu-backdrop" onClick={()=>setSyncMenuOpen(false)}/><div className="rentab-sync-menu">
+    {isMaster&&<button onClick={()=>{setSettings(true);setSyncMenuOpen(false)}}>⚙ Configurar Bling</button>}
+    <button disabled={busy} onClick={()=>{backfillCost();setSyncMenuOpen(false)}} title="Recalcula o custo de kits e produtos que ficaram zerados (soma dos componentes)">↻ Custos de kits</button>
+    <button disabled={busy} onClick={()=>{backfillFees();setSyncMenuOpen(false)}} title="Completa comissão/frete dos pedidos que foram sincronizados antes dessas colunas existirem">↻ Taxas antigas</button>
+    <button disabled={busy} onClick={()=>{syncShopeeFees();setSyncMenuOpen(false)}} title="Completa comissão/frete dos pedidos Shopee direto na API deles (o Bling não forma esse dado pra Shopee) e detecta cancelamento">↻ Taxas Shopee</button>
+    <button disabled={busy} onClick={()=>{checkMlStatus();setSyncMenuOpen(false)}} title="Confere status real no Mercado Livre — o Bling não reflete cancelamento feito do lado do ML">↻ Status Mercado Livre</button>
+    <button disabled={busy} onClick={()=>{syncDreExpenses();setSyncMenuOpen(false)}} title="Sincroniza as despesas (contas a pagar) do Bling, com categoria já resolvida, pra montar o DRE">↻ Despesas (DRE)</button>
+   </div></>}
+  </div><button className="primary" disabled={!status?.configured||busy} onClick={status?.connected?sync:connect}>{status?.connected?(busy?"Sincronizando…":"↻ Sincronizar vendas"):"Conectar ao Bling"}</button></div></header>
  {error&&<div className="form-error cmv-error">{error}</div>}{notice&&<div className="connection-success cmv-error"><strong>{busy?"↻ ":"✓ "}{notice}</strong></div>}
+ {!status?.connected&&<section className="bling-banner"><span>B</span><div><strong>Conecte o Bling para gerar o relatório</strong><p>Use o aplicativo Bling com acesso de leitura a Produtos e Pedidos de venda.</p></div></section>}
  <section className="cmv-filters panel">
   <label>Período<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
   <label>até<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
@@ -354,34 +404,65 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
 
  {view==="visao_geral"?<>
   <section className="rentab-hero"><div className="rentab-hero-icon"><HeroIcon/></div><div className="rentab-hero-text"><h2>Central de Rentabilidade e Repasse</h2><p>{ordersTotals.orderCount} pedido(s) · {itemCount} item(ns) · {skuCount} SKU(s) distintos no período</p></div>{riskItems.length>0&&<button className="rentab-hero-flag" onClick={()=>setView("alertas")}>{riskItems.length} registro(s) pedem atenção</button>}</section>
-  <section className="rentab-kpi-group"><h3>Indicadores gerenciais</h3><div className="cmv-kpis">
-   <article className="panel"><span>FATURAMENTO</span><strong>{money(ordersTotals.revenue)}</strong></article>
-   <article className="panel"><span>REPASSE ESPERADO</span><strong>{money(ordersTotals.netPayout)}</strong><small>estimado (Bling + taxas de marketplace)</small></article>
-   <article className="panel"><span>MARGEM DE CONTRIBUIÇÃO</span><strong>{money(ordersTotals.result)}</strong></article>
-   <article className="panel"><span>MARGEM % PONDERADA</span><strong>{pct(ordersTotals.margin)}</strong></article>
-   <article className="panel"><span>PEDIDOS · ITENS · SKUS</span><strong>{ordersTotals.orderCount} / {itemCount} / {skuCount}</strong></article>
-   <article className="panel"><span>CONCILIAÇÃO FINANCEIRA</span><strong className="rentab-qualitative">Repasse estimado</strong><small>conciliação bancária ainda não implementada nesta etapa</small></article>
+  <section className="rentab-kpi-group"><h3>Indicadores gerenciais{aggregatesProvisional&&<span className="rentab-provisional-badge">provisórios — cobertura de custo abaixo de 100% ou taxa pendente no recorte</span>}</h3><div className="cmv-kpis">
+   <article className="panel rentab-kpi-tile"><KpiIcon name="faturamento"/><span>FATURAMENTO</span><strong>{money(ordersTotals.revenue)}</strong></article>
+   <article className="panel rentab-kpi-tile"><KpiIcon name="repasse"/><span>REPASSE ESPERADO</span><strong>{money(ordersTotals.netPayout)}</strong><small>estimado (Bling + taxas de marketplace)</small></article>
+   <article className="panel rentab-kpi-tile"><KpiIcon name="contribuicao"/><span>MARGEM DE CONTRIBUIÇÃO</span><strong>{money(ordersTotals.result)}</strong></article>
+   <article className="panel rentab-kpi-tile"><KpiIcon name="margem"/><span>MARGEM % PONDERADA (CALCULADA)</span><strong>{pct(ordersTotals.margin)}</strong><small>{aggregatesProvisional?"provisória — nem toda receita tem custo confirmado":"confiável — toda a receita do recorte tem custo confirmado"}</small></article>
+   <article className="panel rentab-kpi-tile"><KpiIcon name="custo"/><span>COBERTURA DE CUSTOS CONFIRMADOS</span><strong>{pct(costCoverage.confirmedShare*100)}</strong><small>da receita do período com custo confirmado (não estimado/ausente)</small></article>
+   <article className="panel rentab-kpi-tile"><KpiIcon name="contagem"/><span>PEDIDOS · ITENS · SKUS</span><strong>{ordersTotals.orderCount} / {itemCount} / {skuCount}</strong></article>
+   <article className="panel rentab-kpi-tile"><KpiIcon name="conciliacao"/><span>CONCILIAÇÃO FINANCEIRA</span><strong className="rentab-qualitative">Repasse estimado</strong><small>conciliação bancária ainda não implementada nesta etapa</small></article>
   </div></section>
   <section className="rentab-kpi-group"><h3>Indicadores de risco <small>clique para investigar</small></h3><div className="cmv-kpis rentab-risk-grid">
-   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("negativa")}><span>MARGEM NEGATIVA</span><strong>{riskCounts.negativa}</strong></button>
-   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("critico")}><span>ABAIXO DO PISO</span><strong>{riskCounts.critico}</strong></button>
-   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("custo_desconhecido")}><span>CUSTOS AUSENTES/DESCONHECIDOS</span><strong>{riskCounts.custoDesconhecido}</strong></button>
-   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("taxa_pendente")}><span>TAXAS PENDENTES</span><strong>{riskCounts.taxaPendente}</strong></button>
-   <article className="panel rentab-kpi-tile risk disabled"><span>REPASSES DIVERGENTES</span><strong>—</strong><small>requer conciliação bancária (Entrega 3)</small></article>
+   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("negativa")}><KpiIcon name="negativa"/><span>MARGEM NEGATIVA</span><strong>{riskCounts.negativa}</strong></button>
+   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("abaixo_piso")}><KpiIcon name="piso"/><span>ABAIXO DO PISO</span><strong>{riskCounts.abaixoPiso}</strong></button>
+   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("abaixo_ideal")}><KpiIcon name="ideal"/><span>ABAIXO DA META IDEAL</span><strong>{riskCounts.abaixoIdeal}</strong></button>
+   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("custo_desconhecido")}><KpiIcon name="custo"/><span>CUSTOS AUSENTES/DESCONHECIDOS</span><strong>{riskCounts.custoDesconhecido}</strong></button>
+   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("taxa_pendente")}><KpiIcon name="taxa"/><span>TAXAS PENDENTES</span><strong>{riskCounts.taxaPendente}</strong></button>
+   <article className="panel rentab-kpi-tile risk disabled"><KpiIcon name="repasse_div"/><span>REPASSES DIVERGENTES</span><strong>—</strong><small>requer conciliação bancária (Entrega 3)</small></article>
   </div></section>
   <section className="panel rentab-sync-panel"><div className="table-head"><strong>Cobertura e última sincronização por fonte</strong></div><div className="rentab-source-list">
-   {(["bling","shopee","mercado_livre"] as const).map(key=>{const s=syncStatus?.[key];return <div className={`rentab-source-row state-${s?.state||"nunca_consultada"}`} key={key}><span className={`rentab-source-dot tone-${stateTone[s?.state||"nunca_consultada"]}`}/><strong>{sourceLabel[key]}</strong><span>{stateLabel[s?.state||"nunca_consultada"]}</span><small>última sincronização bem-sucedida: {dt(s?.lastSuccessAt||null)}</small>{s?.state==="falha"&&<small className="rentab-source-note">{s.note}</small>}</div>;})}
+   {(["bling","shopee","mercado_livre"] as const).map(key=>{const s=syncStatus?.[key];const state=s?.state||"nunca_consultada";return <div className={`rentab-source-row state-${state}`} key={key}>
+    <span className={`rentab-source-dot tone-${stateTone[state]}`}/><strong>{sourceLabel[key]}</strong><span>{stateLabel[state]}</span>
+    {s?.coverage&&<span className={`rentab-coverage-pill tone-${coverageTone[s.coverage]}`}>{coverageLabel[s.coverage]}</span>}
+    {s?.stale&&<span className="rentab-coverage-pill tone-warning">dados desatualizados (+24h)</span>}
+    <small>última tentativa: {dt(s?.lastAttemptAt||null)} · último sucesso: {dt(s?.lastSuccessAt||null)}</small>
+    {s?.syncedWindow&&<small>janela sincronizada: {s.syncedWindow}</small>}
+    {state==="falha"&&<small className="rentab-source-note">{s?.note}</small>}
+   </div>;})}
   </div></section>
  </>:view==="pedidos"?<>
   <section className="cmv-kpis">{[["FATURAMENTO TOTAL",ordersTotals.revenue,"money"],["TOTAL DE PEDIDOS",ordersTotals.orderCount,"int"],["TICKET MÉDIO",ordersTotals.ticketMedio,"money"],["REPASSE LÍQUIDO",ordersTotals.netPayout,"money"],["RESULTADO",ordersTotals.result,"money"],["MARGEM",ordersTotals.margin,"pct"]].map(([label,value,kind])=><article className="panel" key={String(label)}><span>{label}</span><strong>{kind==="pct"?pct(Number(value)):kind==="int"?Number(value):money(Number(value))}</strong></article>)}</section>
-  {pendingShopee&&<div className="form-error cmv-error">Há itens Shopee sem comissão/frete ainda — clique em "↻ Taxas Shopee" para completar (o Bling não traz esse dado pra Shopee, só pro Mercado Livre).</div>}
+  {pendingShopee&&<div className="form-error cmv-error">Há itens Shopee sem comissão/frete ainda — clique em "⚙ Sincronização → ↻ Taxas Shopee" para completar (o Bling não traz esse dado pra Shopee, só pro Mercado Livre).</div>}
   <div className="rentab-chip-row">
-   {([["todos","Todos"],["negativa","Margem negativa"],["critico","Crítico"],["atencao","Atenção"],["custo_desconhecido","Custo desconhecido"],["taxa_pendente","Taxa pendente"]] as [QuickFilter,string][]).map(([key,label])=><button key={key} className={quickFilter===key?"rentab-chip active":"rentab-chip"} onClick={()=>setQuickFilter(key)}>{label}</button>)}
+   {([["todos","Todos"],["negativa","Negativa"],["abaixo_piso","Abaixo do piso"],["abaixo_ideal","Abaixo da meta ideal"],["custo_desconhecido","Custo desconhecido"],["taxa_pendente","Taxa pendente"]] as [QuickFilter,string][]).map(([key,label])=><button key={key} className={quickFilter===key?"rentab-chip active":"rentab-chip"} onClick={()=>setQuickFilter(key)}>{label}</button>)}
   </div>
-  <section className="panel cmv-table"><div className="table-head"><strong>Comissão, frete, imposto e repasse por item vendido</strong><span> · Shopee, Mercado Livre e Loja física</span></div><div className="cmv-columns items-columns rentab-sortable-head">{([["product_name","Produto / SKU"],["channel_order_ref","Pedido"],["channel","Canal"],["quantity","Qtd."],["revenue","Total"],["cost","Custo"],["commission","Comissão"],["freight","Frete"],["discount","Desconto"],["tax","Imposto"],["netPayout","Repasse"],["result","Resultado"]] as [keyof Item,string][]).map(([key,label])=><span key={key} onClick={()=>toggleItemSort(key)}>{label}{itemSort.key===key?(itemSort.dir===1?" ▲":" ▼"):""}</span>)}</div>{filteredItems.length?<div>{filteredItems.map(o=><div className="cmv-columns items-columns dark-cells" key={`${o.sale_id}-${o.item_id}`}><span><strong>{o.product_name}</strong><small>{o.sku||"Sem SKU"}</small></span><span><strong>{o.channel_order_ref&&o.channel_order_ref!=="-"?o.channel_order_ref:o.sale_id}</strong><small>{o.sale_date}</small></span><span><ChannelTag channel={o.channel}/>{o.feesPending&&<small className="cmv-pending"> · taxa pendente</small>}</span><span>{o.quantity}</span><span>{money(o.revenue)}</span><span>{money(o.cost)}</span><span>{money(o.commission)}</span><span>{money(o.freight)}</span><span>{money(o.discount)}</span><span>{money(o.tax)}</span><span>{money(o.netPayout)}</span><span><strong>{money(o.result)}</strong><small className={`margin-pill ${o.marginStatus}`}>{o.marginStatus==="desconhecida"?"desconhecida":pct(o.margin)}</small>{o.marginConfidence==="provisoria"&&<small className="rentab-provisional">provisória</small>}</span></div>)}</div>:<div className="cmv-empty"><span>▥</span><strong>{items.length?"Nenhum item corresponde a este filtro":status?.connected?"Pronto para a primeira sincronização":"Nenhuma venda carregada"}</strong><p>{items.length?"Clique em \"Todos\" para limpar o filtro rápido acima.":status?.connected?"Clique em Sincronizar vendas para importar os dados do Bling.":"Configure e autorize o Bling para calcular CMV e margem."}</p></div>}</section>
+  <div className="rentab-grid">
+  <section className="panel cmv-table"><div className="table-head"><strong>Comissão, frete, imposto e repasse por item vendido</strong><span> · {filteredItems.length} registro(s)</span></div><div className="cmv-columns items-columns rentab-sortable-head">{([["product_name","Produto / SKU"],["channel_order_ref","Pedido"],["channel","Canal"],["quantity","Qtd."],["revenue","Total"],["cost","Custo"],["commission","Comissão"],["freight","Frete"],["discount","Desconto"],["tax","Imposto"],["netPayout","Repasse"],["result","Resultado"]] as [keyof Item,string][]).map(([key,label])=><span key={key} onClick={()=>toggleItemSort(key)}>{label}{itemSort.key===key?(itemSort.dir===1?" ▲":" ▼"):""}</span>)}</div>{filteredItems.length?<div className="rentab-card-rows">{filteredItems.map(o=><div className={itemKey(o)===selectedItemKey||(!selectedItemKey&&o===filteredItems[0])?"cmv-columns items-columns dark-cells rentab-row-sel":"cmv-columns items-columns dark-cells"} key={itemKey(o)} onClick={()=>setSelectedItemKey(itemKey(o))}><span data-label="Produto/SKU"><strong>{o.product_name}</strong><small>{o.sku||"Sem SKU"}</small></span><span data-label="Pedido"><strong>{o.channel_order_ref&&o.channel_order_ref!=="-"?o.channel_order_ref:o.sale_id}</strong><small>{o.sale_date}</small></span><span data-label="Canal"><ChannelTag channel={o.channel}/>{o.feesPending&&<small className="cmv-pending"> · taxa pendente</small>}</span><span data-label="Qtd.">{o.quantity}</span><span data-label="Total">{money(o.revenue)}</span><span data-label="Custo">{money(o.cost)}</span><span data-label="Comissão">{money(o.commission)}</span><span data-label="Frete">{money(o.freight)}</span><span data-label="Desconto">{money(o.discount)}</span><span data-label="Imposto">{money(o.tax)}</span><span data-label="Repasse">{money(o.netPayout)}</span><span data-label="Resultado"><strong>{money(o.result)}</strong><small className={`margin-pill ${o.marginStatus}`}>{o.marginStatus==="desconhecida"?"desconhecida":pct(o.margin)}</small>{o.marginConfidence==="provisoria"&&<small className="rentab-provisional">provisória</small>}</span></div>)}</div>:<div className="cmv-empty"><span>▥</span><strong>{items.length?"Nenhum item corresponde a este filtro":status?.connected?"Pronto para a primeira sincronização":"Nenhuma venda carregada"}</strong><p>{items.length?"Clique em \"Todos\" para limpar o filtro rápido acima.":status?.connected?"Clique em Sincronizar vendas para importar os dados do Bling.":"Configure e autorize o Bling para calcular CMV e margem."}</p></div>}</section>
+  <section className="panel"><h3>Diagnóstico e decomposição</h3><div className="detail">{selectedItem?<>
+   <h2>{selectedItem.product_name}</h2><p>{selectedItem.sku||"Sem SKU"} · <ChannelTag channel={selectedItem.channel}/> · {selectedItem.channel_order_ref&&selectedItem.channel_order_ref!=="-"?selectedItem.channel_order_ref:selectedItem.sale_id}</p>
+   <div className="metrics"><div><small>Margem calculada</small><strong className={`margin-pill ${selectedItem.marginStatus}`}>{selectedItem.marginStatus==="desconhecida"?"desconhecida":pct(selectedItem.margin)}</strong></div><div><small>Repasse estimado</small><strong>{money(selectedItem.netPayout)}</strong></div></div>
+   {[["Receita",selectedItem.revenue],["Custo",selectedItem.cost],["Comissão",selectedItem.commission],["Frete",selectedItem.freight],["Desconto",selectedItem.discount],["Imposto",selectedItem.tax],["Resultado",selectedItem.result]].map(([k,v])=><div className="line" key={String(k)}><span>{k}</span><b>{money(Number(v))}</b></div>)}
+   <div className="note"><b>{marginStatusLabel[selectedItem.marginStatus]}{selectedItem.marginConfidence==="provisoria"?" · provisória":""}</b><br/>{diagnose(selectedItem)}</div>
+   <p className="muted">Repasse é estimado (Bling + taxas de marketplace) — conciliação bancária real é Entrega 3. Diagnóstico só descreve o já calculado; não grava nada.</p>
+  </>:<p>Nenhum registro no filtro selecionado.</p>}</div></section>
+  </div>
  </>:view==="produtos"?<>
-  <section className="cmv-kpis">{[["FATURAMENTO LÍQUIDO",totals.revenue],["CMV",totals.cmv],["LUCRO BRUTO",totals.profit],["MARGEM",totals.margin]].map(([label,value],i)=><article className="panel" key={String(label)}><span>{label}</span><strong>{i===3?pct(Number(value)):money(Number(value))}</strong><small>{i===0?"vendas − descontos − devoluções":i===1?"quantidade × custo histórico":i===2?"faturamento líquido − CMV":"lucro bruto ÷ faturamento líquido"}</small></article>)}</section>
-  <section className="panel cmv-table"><div className="table-head"><div><strong>Rentabilidade por produto</strong><span> · custo histórico priorizado</span></div><div className="rentab-head-actions"><label className="rentab-toggle"><input type="checkbox" checked={byChannel} onChange={e=>setByChannel(e.target.checked)}/> Consolidar por canal</label><button className="secondary" disabled={!sortedProducts.length} onClick={exportExcel}>⇩ Exportar Excel</button></div></div><div className={byChannel?"cmv-columns rentab-by-channel-head":"cmv-columns"}>{(byChannel?[["product_name","Produto / SKU"],["channel","Canal"],["quantity","Qtd."],["revenue","Faturamento"],["cmv","CMV"],["profit","Lucro bruto"],["margin","Margem"],["markup","Markup"]]:[["product_name","Produto / SKU"],["quantity","Qtd."],["revenue","Faturamento"],["cmv","CMV"],["profit","Lucro bruto"],["margin","Margem"],["markup","Markup"]]).map(([key,label])=><span key={key} onClick={()=>toggleProductSort(key)}>{label}{productSort.key===key?(productSort.dir===1?" ▲":" ▼"):""}</span>)}</div>{sortedProducts.length?<div>{sortedProducts.map(p=><div className={byChannel?"cmv-columns rentab-by-channel-head dark-cells":"cmv-columns dark-cells"} key={`${p.product_id}-${p.sku}-${byChannel?(p as ProductByChannel).channel:""}`}><span><strong>{p.product_name}</strong><small>{p.sku||"Sem SKU"}{p.costEstimated?" · custo atual/estimado":""}</small></span>{byChannel&&<span><ChannelTag channel={(p as ProductByChannel).channel}/></span>}<span>{p.quantity}</span><span>{money(p.revenue)}</span><span>{money(p.cmv)}</span><span>{money(p.profit)}</span><span>{(byChannel?(p as ProductByChannel).costAbsent:p.cmv<=0)?<small className="rentab-diagnosis">dado insuficiente</small>:`${p.margin.toFixed(1).replace(".",",")}%`}</span><span>{p.markup?p.markup.toFixed(2).replace(".",","):"—"}</span></div>)}</div>:<div className="cmv-empty"><span>▥</span><strong>{status?.connected?"Pronto para a primeira sincronização":"Nenhuma venda carregada"}</strong><p>{status?.connected?"Clique em Sincronizar vendas para importar os dados do Bling.":"Configure e autorize o Bling para calcular CMV e margem."}</p></div>}</section>
+  <section className="cmv-kpis">{[["FATURAMENTO LÍQUIDO",totals.revenue],["CMV",totals.cmv],["LUCRO BRUTO",totals.profit],["MARGEM BRUTA",totals.margin]].map(([label,value],i)=><article className="panel" key={String(label)}><span>{label}</span><strong>{i===3?pct(Number(value)):money(Number(value))}</strong><small>{i===0?"vendas − descontos − devoluções":i===1?"quantidade × custo histórico":i===2?"faturamento líquido − CMV":"lucro bruto ÷ faturamento líquido — ainda sem comissão/frete/imposto"}</small></article>)}</section>
+  <div className="rentab-grid">
+  <section className="panel cmv-table"><div className="table-head"><div><strong>Rentabilidade por produto</strong><span> · custo histórico priorizado</span></div><div className="rentab-head-actions"><label className="rentab-toggle"><input type="checkbox" checked={byChannel} onChange={e=>setByChannel(e.target.checked)}/> Consolidar por canal (mostra margem de contribuição)</label><button className="secondary" disabled={!sortedProducts.length} onClick={exportExcel}>⇩ Exportar Excel</button></div></div><div className={byChannel?"cmv-columns rentab-by-channel-head rentab-sortable-head":"cmv-columns rentab-sortable-head"}>{(byChannel?[["product_name","Produto / SKU"],["channel","Canal"],["quantity","Qtd."],["revenue","Faturamento"],["cmv","CMV"],["contributionMargin","Margem contrib."],["contributionMarginPct","Margem %"],["markup","Markup"]]:[["product_name","Produto / SKU"],["quantity","Qtd."],["revenue","Faturamento"],["cmv","CMV"],["profit","Lucro bruto"],["margin","Margem bruta"],["markup","Markup"]]).map(([key,label])=><span key={key} onClick={()=>toggleProductSort(key)}>{label}{productSort.key===key?(productSort.dir===1?" ▲":" ▼"):""}</span>)}</div>{sortedProducts.length?<div className="rentab-card-rows">{sortedProducts.map(p=>{const pc=p as ProductByChannel;const absent=byChannel?pc.costAbsent:p.cmv<=0;return <div className={productKey(p)===selectedProductKey||(!selectedProductKey&&p===sortedProducts[0])?"cmv-columns dark-cells rentab-row-sel":"cmv-columns dark-cells"} key={productKey(p)} onClick={()=>setSelectedProductKey(productKey(p))}><span data-label="Produto/SKU"><strong>{p.product_name}</strong><small>{p.sku||"Sem SKU"}{p.costEstimated?" · custo atual/estimado":""}</small></span>{byChannel&&<span data-label="Canal"><ChannelTag channel={pc.channel}/></span>}<span data-label="Qtd.">{p.quantity}</span><span data-label="Faturamento">{money(p.revenue)}</span><span data-label="CMV">{money(p.cmv)}</span><span data-label={byChannel?"Margem contrib.":"Lucro bruto"}>{absent?<small className="rentab-diagnosis">dado insuficiente</small>:money(byChannel?pc.contributionMargin:p.profit)}</span><span data-label={byChannel?"Margem %":"Margem bruta"}>{absent?<small className="rentab-diagnosis">dado insuficiente</small>:`${(byChannel?pc.contributionMarginPct:p.margin).toFixed(1).replace(".",",")}%`}</span><span data-label="Markup">{p.markup?p.markup.toFixed(2).replace(".",","):"—"}</span></div>;})}</div>:<div className="cmv-empty"><span>▥</span><strong>{status?.connected?"Pronto para a primeira sincronização":"Nenhuma venda carregada"}</strong><p>{status?.connected?"Clique em Sincronizar vendas para importar os dados do Bling.":"Configure e autorize o Bling para calcular CMV e margem."}</p></div>}</section>
+  <section className="panel"><h3>Diagnóstico por produto</h3><div className="detail">{selectedProduct?(()=>{const pc=selectedProduct as ProductByChannel;const absent=byChannel?pc.costAbsent:selectedProduct.cmv<=0;return <>
+   <h2>{selectedProduct.product_name}</h2><p>{selectedProduct.sku||"Sem SKU"}{byChannel?<> · <ChannelTag channel={pc.channel}/></>:null}</p>
+   <div className="metrics"><div><small>Faturamento</small><strong>{money(selectedProduct.revenue)}</strong></div><div><small>{byChannel?"Margem de contribuição":"Margem bruta"}</small><strong>{absent?"dado insuficiente":pct(byChannel?pc.contributionMarginPct:selectedProduct.margin)}</strong></div></div>
+   {byChannel?<>
+    <div className="line"><span>Lucro bruto (receita − CMV)</span><b>{money(pc.grossProfit)}</b></div>
+    <div className="line"><span>Margem bruta %</span><b>{pct(pc.grossMarginPct)}</b></div>
+    <div className="line"><span>Margem de contribuição (líquida de comissão/frete/desconto/imposto)</span><b>{money(pc.contributionMargin)}</b></div>
+    <div className="line"><span>Margem de contribuição %</span><b>{pct(pc.contributionMarginPct)}</b></div>
+   </>:<div className="line"><span>Lucro bruto (receita − CMV, sem taxas)</span><b>{money(selectedProduct.profit)}</b></div>}
+   <div className="note"><b>{absent?"Custo ausente":"Limitação do cálculo"}</b><br/>{absent?"Não é possível determinar a margem com confiança — custo nunca registrado para este produto.":"Imposto usa alíquota configurada por canal, não o valor real do DAS/Simples; frete/comissão refletem o que o Bling sincronizou até agora."}</div>
+  </>})():<p>Nenhum registro no filtro selecionado.</p>}</div></section>
+  </div>
  </>:view==="alertas"?<>
   <div className="cost-note"><strong>Alertas e ações — leitura</strong><p>Lista derivada do relatório carregado, sem gravar nada. A fila operacional (investigar, aprovar, trilha auditável, integração com o OpenClaw) é a Entrega 2.</p></div>
   <section className="panel cmv-table"><div className="table-head"><strong>Itens que pedem atenção</strong><span> · {riskItems.length} de {items.length} no período</span></div><div className="cmv-columns items-columns"><span>Produto / SKU</span><span>Pedido</span><span>Canal</span><span>Resultado</span><span>Diagnóstico</span></div>{riskItems.length?<div>{riskItems.map(o=><div className="cmv-columns items-columns dark-cells" key={`${o.sale_id}-${o.item_id}`}><span><strong>{o.product_name}</strong><small>{o.sku||"Sem SKU"}</small></span><span><strong>{o.channel_order_ref&&o.channel_order_ref!=="-"?o.channel_order_ref:o.sale_id}</strong><small>{o.sale_date}</small></span><span><ChannelTag channel={o.channel}/></span><span><strong>{money(o.result)}</strong><small className={`margin-pill ${o.marginStatus}`}>{o.marginStatus==="desconhecida"?"desconhecida":pct(o.margin)}</small></span><span className="rentab-diagnosis">{diagnose(o)}</span></div>)}</div>:<div className="cmv-empty"><span>✓</span><strong>Nenhum item pedindo atenção no período</strong><p>Margem, custo e taxas aparentam estar em ordem para os filtros atuais.</p></div>}</section>

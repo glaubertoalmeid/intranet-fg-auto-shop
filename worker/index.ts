@@ -9,6 +9,7 @@ import { initPublishJobs } from "../lib/publish-jobs";
 import { syncAllProducts } from "../lib/products";
 import { restoreBlackPrices } from "../app/api/admin/restore-black-prices/route";
 import { logAudit } from "../lib/audit";
+import { coverageTag } from "../lib/cmv-client";
 import { SEARCH_INDEX_KEY } from "../lib/fg-search-index";
 import fgSearchCoreJs from "./fg-search/search-core.js?raw";
 import fgSearchWidgetJs from "./fg-search/widget.js?raw";
@@ -91,7 +92,9 @@ async function runScheduledSync(cron: string) {
         // Loga sempre (não só quando há venda nova/falha) — a Central de Rentabilidade usa
         // este registro como "última execução bem-sucedida" por fonte; gatear o log fazia
         // a maioria das execuções de 15 em 15 min (sem nada novo) parecer "nunca rodou".
-        const coverage = result.truncated ? "[cobertura:parcial]" : "[cobertura:completa]";
+        // coverageTag (lib/cmv-client.ts) conta registros que falharam, não só truncamento —
+        // uma execução com falhas nunca é marcada como cobertura completa.
+        const coverage = coverageTag({ truncated: result.truncated, failedCount: result.failed.length });
         await logAudit({ user: "Automático (cron)", action: "cmv.sync", target: `${from}..${today}`, detail: `${result.newSales} venda(s) nova(s), ${result.items} item(ns)${result.failed.length ? ` · falhou: ${result.failed.map(f => f.saleId).join(", ")}` : ""} ${coverage}` });
       } catch (error) {
         await logAudit({ user: "Automático (cron)", action: "cmv.sync_error", target: "bling", detail: error instanceof Error ? error.message : "erro desconhecido" });
@@ -103,7 +106,7 @@ async function runScheduledSync(cron: string) {
       const from = new Date(Date.now() - 31 * 86400000).toISOString().slice(0, 10);
       try {
         const result = await syncShopeeFees(from, today);
-        const coverage = result.truncated ? "[cobertura:parcial]" : "[cobertura:completa]";
+        const coverage = coverageTag({ truncated: result.truncated, failedCount: result.failed.length });
         await logAudit({ user: "Automático (cron)", action: "cmv.shopee_fees_sync", target: `${from}..${today}`, detail: `${result.updated} pedido(s) atualizados${result.cancelled ? ` · ${result.cancelled} cancelado(s) na Shopee` : ""}${result.failed.length ? ` · falhou: ${result.failed.map(f => f.orderSn).join(", ")}` : ""} ${coverage}` });
       } catch (error) {
         await logAudit({ user: "Automático (cron)", action: "cmv.sync_error", target: "shopee", detail: error instanceof Error ? error.message : "erro desconhecido" });
@@ -114,7 +117,7 @@ async function runScheduledSync(cron: string) {
       const from = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
       try {
         const result = await checkMlStatus(from, today);
-        const coverage = result.truncated ? "[cobertura:parcial]" : "[cobertura:completa]";
+        const coverage = coverageTag({ truncated: result.truncated, failedCount: result.failed.length });
         await logAudit({ user: "Automático (cron)", action: "cmv.ml_status_check", target: `${from}..${today}`, detail: `${result.checked} pedido(s) verificados${result.cancelled ? ` · ${result.cancelled} cancelado(s) no Mercado Livre` : ""}${result.failed.length ? ` · falhou: ${result.failed.map(f => f.orderId).join(", ")}` : ""} ${coverage}` });
       } catch (error) {
         await logAudit({ user: "Automático (cron)", action: "cmv.sync_error", target: "mercado_livre", detail: error instanceof Error ? error.message : "erro desconhecido" });

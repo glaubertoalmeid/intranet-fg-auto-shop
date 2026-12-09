@@ -56,3 +56,22 @@ A recurring pattern for operations that need to run once against production and 
 
 ### Frontend
 Single-page app shell in `app/Intranet.tsx` (sidebar nav + section switch + global search); each module is a top-level client component (`ProductsView.tsx`, `PurchasingView.tsx`, `ComercialView.tsx`, `CmvReportView.tsx`, etc.) that owns its own data fetching — no shared state/store library. Styling is one large hand-written `app/globals.css` (no CSS modules/Tailwind components in practice, despite Tailwind being in the deps) using a fixed set of utility-ish class names (`.panel`, `.cmv-columns`, `.cmv-filters`, `.cmv-kpis` etc.) reused across modules — prefer reusing an existing class pattern over inventing a new one for a similar layout need.
+
+## Diretriz permanente de execução
+
+Aplica-se a toda missão deste projeto (começando pela FG-CL-005), não só à que a introduziu.
+
+**Autoridade e responsabilidades:** ChatGPT Work é responsável pelo planejamento, arquitetura funcional, design, especificação e revisão das entregas. Claude Code é responsável pela implementação técnica, testes e documentação. Glauber tem autoridade final sobre escopo, decisões comerciais, aprovação visual e implantação.
+
+**Regras obrigatórias:**
+1. Não alterar, reduzir, simplificar ou reinterpretar requisitos já aprovados.
+2. Não omitir funcionalidades para economizar tokens, tempo de execução ou esforço de desenvolvimento.
+3. Não transferir requisitos obrigatórios para etapas futuras sem autorização.
+4. Quando existir um protótipo navegável aprovado, usar seu código e seus componentes como referência direta de implementação (não só inspiração).
+5. Autonomia sobre os detalhes técnicos da implementação, desde que preservados os requisitos funcionais e visuais.
+6. Impedimento técnico real: apresentar o problema, evidências, impacto e alternativas — nunca mudar o escopo unilateralmente.
+7. Não pedir nova aprovação de planejamento quando a ordem de serviço já estiver aprovada, salvo impedimento técnico relevante (isso inclui não reentrar em plan-mode/ExitPlanMode para uma OS já aprovada).
+8. Antes de concluir uma entrega, conferir individualmente todos os requisitos da OS e apresentar uma matriz de conformidade.
+9. Não declarar uma entrega concluída enquanto existirem requisitos obrigatórios omitidos.
+10. Preservar as restrições de segurança, permissões, homologação e implantação (sem merge/deploy/alteração comercial sem aprovação separada de Glauber).
+11. Todo o projeto é exclusivo da FG Auto Shop.

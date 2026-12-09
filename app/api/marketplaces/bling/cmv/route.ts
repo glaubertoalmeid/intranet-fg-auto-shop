@@ -6,7 +6,7 @@ import {getMercadoLivreConfig} from "../../../../../lib/mercado-livre";
 import {logAudit} from "../../../../../lib/audit";
 import {fetchAllRows,getSupabase} from "../../../../../lib/supabase";
 import {getRuntimeDb} from "../../../../../db/runtime";
-import {costConfidence,marginStatusOf,marginConfidenceOf,consolidateBySkuChannel,classifySourceStatus} from "../../../../../lib/cmv-client";
+import {costConfidence,marginStatusOf,marginConfidenceOf,consolidateBySkuChannel,classifySourceStatus,costCoverageOf} from "../../../../../lib/cmv-client";
 
 type AnyRecord=Record<string,unknown>;
 const record=(v:unknown):AnyRecord=>v&&typeof v==="object"&&!Array.isArray(v)?v as AnyRecord:{};
@@ -268,7 +268,7 @@ export async function GET(request:Request){
    const marginStatus=marginStatusOf(margin,{margin_min:num(cfg.margin_min),margin_ideal:num(cfg.margin_ideal)},confidence);
    const feesPending=commission===0&&freight===0&&/shopee/i.test(row.channel);
    const marginConfidence=marginConfidenceOf(confidence,feesPending);
-   return {sale_id:row.sale_id,item_id:row.item_id,channel_order_ref:row.channel_order_ref,sale_date:row.sale_date,channel:row.channel,product_name:row.product_name,sku:row.sku,quantity:row.quantity,revenue:num(row.revenue),cost:cmv,commission,freight,discount,tax,netPayout,result,margin,marginStatus,costConfidence:confidence,marginConfidence,feesPending};
+   return {sale_id:row.sale_id,item_id:row.item_id,product_id:row.product_id,channel_order_ref:row.channel_order_ref,sale_date:row.sale_date,channel:row.channel,product_name:row.product_name,sku:row.sku,quantity:row.quantity,revenue:num(row.revenue),cost:cmv,commission,freight,discount,tax,netPayout,result,margin,marginStatus,costConfidence:confidence,marginConfidence,feesPending};
   // Ordena por data e, dentro do mesmo dia, mantém os itens de um mesmo pedido juntos
   // (sale_id) em vez de intercalar com itens de outro pedido só porque caíram na mesma
   // data — e dentro do pedido preserva a ordem original dos itens (item_id).
@@ -288,8 +288,12 @@ export async function GET(request:Request){
 
   // Granularidade adicional (SKU + canal) pedida na revisão — calculada à parte do
   // agregado `products` acima, que continua exatamente como estava (contrato preservado).
-  const productsByChannel=consolidateBySkuChannel(rows);
+  // Entrega 1.1: recebe `items` (já decomposto por comissão/frete/desconto/imposto), não
+  // `rows` cru — senão a margem de contribuição por SKU/canal viraria só lucro bruto de
+  // novo, igual o erro apontado pela revisão.
+  const productsByChannel=consolidateBySkuChannel(items.map(i=>({product_id:i.product_id,sku:i.sku,product_name:i.product_name,channel:i.channel,quantity:i.quantity,revenue:i.revenue,cost:i.cost,costConfidence:i.costConfidence,commission:i.commission,freight:i.freight,discount:i.discount,tax:i.tax,result:i.result})));
   const skuCount=new Set(rows.map(r=>r.sku).filter(Boolean)).size;
+  const costCoverage=costCoverageOf(items);
 
   // Última tentativa/sucesso/falha por fonte (Bling, Shopee, Mercado Livre), lido do mesmo
   // D1 audit_log já usado pela Inteligência Comercial — nunca classifica uma sincronização
@@ -297,8 +301,8 @@ export async function GET(request:Request){
   const auditDb=getRuntimeDb();
   const lastRun=async(action:string,target?:string)=>{
    const row=target
-    ?await auditDb.prepare("SELECT created_at,detail FROM audit_log WHERE action=? AND target=? ORDER BY id DESC LIMIT 1").bind(action,target).first<{created_at:string;detail:string}>()
-    :await auditDb.prepare("SELECT created_at,detail FROM audit_log WHERE action=? ORDER BY id DESC LIMIT 1").bind(action).first<{created_at:string;detail:string}>();
+    ?await auditDb.prepare("SELECT created_at,detail,target FROM audit_log WHERE action=? AND target=? ORDER BY id DESC LIMIT 1").bind(action,target).first<{created_at:string;detail:string;target:string}>()
+    :await auditDb.prepare("SELECT created_at,detail,target FROM audit_log WHERE action=? ORDER BY id DESC LIMIT 1").bind(action).first<{created_at:string;detail:string;target:string}>();
    return row||null;
   };
   const [blingCfg,shopeeCfg,mlCfg]=await Promise.all([getBlingConfig(),getShopeeConfig(),getMercadoLivreConfig()]);
@@ -308,14 +312,14 @@ export async function GET(request:Request){
    lastRun("cmv.ml_status_check"),lastRun("cmv.sync_error","mercado_livre"),
   ]);
   const syncStatus={
-   bling:classifySourceStatus({connected:Boolean(blingCfg.accessToken&&blingCfg.refreshToken),lastSuccess:blingSuccess,lastFailure:blingFailure}),
-   shopee:classifySourceStatus({connected:Boolean(shopeeCfg.accessToken&&shopeeCfg.refreshToken),lastSuccess:shopeeSuccess,lastFailure:shopeeFailure}),
-   mercado_livre:classifySourceStatus({connected:Boolean(mlCfg.accessToken&&mlCfg.refreshToken),lastSuccess:mlSuccess,lastFailure:mlFailure}),
+   bling:classifySourceStatus({connected:Boolean(blingCfg.accessToken&&blingCfg.refreshToken),lastSuccess:blingSuccess,lastFailure:blingFailure,syncedWindowTarget:blingSuccess?.target}),
+   shopee:classifySourceStatus({connected:Boolean(shopeeCfg.accessToken&&shopeeCfg.refreshToken),lastSuccess:shopeeSuccess,lastFailure:shopeeFailure,syncedWindowTarget:shopeeSuccess?.target}),
+   mercado_livre:classifySourceStatus({connected:Boolean(mlCfg.accessToken&&mlCfg.refreshToken),lastSuccess:mlSuccess,lastFailure:mlFailure,syncedWindowTarget:mlSuccess?.target}),
   };
 
   return NextResponse.json({
    products,productsByChannel,totals:{...totals,margin:totals.revenue?totals.profit/totals.revenue*100:0},
-   items,itemCount:items.length,skuCount,
+   items,itemCount:items.length,skuCount,costCoverage,
    ordersTotals:{...ordersTotals,orderCount,ticketMedio:orderCount?ordersTotals.revenue/orderCount:0,margin:ordersTotals.revenue?ordersTotals.result/ordersTotals.revenue*100:0},
    filters:{channels:distinct("channel"),brands:distinct("brand"),categories:distinct("category"),sellers:distinct("seller")},
    syncStatus,
