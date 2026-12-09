@@ -45,16 +45,30 @@ export const isFeesPending=(item:{feesPending:boolean})=>item.feesPending;
 export const needsAttention=(item:{marginStatus:string;costConfidence:CostConfidence;feesPending:boolean})=>
  isCritical(item)||isCostUnknown(item)||isFeesPending(item);
 
+/** Entrega 2 (ajuste residual pedido na revisão): "margem negativa" sozinha não diz se é
+ *  prejuízo de verdade ou só um resultado provisório por custo não confirmado/taxa
+ *  pendente. Prejuízo confirmado exige TODAS as pernas do cálculo confiáveis — custo
+ *  confirmado (não estimado/ausente) e nenhuma taxa do pedido ainda pendente de
+ *  sincronização. Qualquer margem negativa que não passe nesse crivo é só provisória:
+ *  pode virar positiva assim que o dado que falta chegar. */
+export const isConfirmedLoss=(item:{marginStatus:string;costConfidence:CostConfidence;feesPending:boolean})=>
+ item.marginStatus==="negativa"&&item.costConfidence==="confirmado"&&!item.feesPending;
+export const isProvisionalLoss=(item:{marginStatus:string;costConfidence:CostConfidence;feesPending:boolean})=>
+ item.marginStatus==="negativa"&&!isConfirmedLoss(item);
+
 /** % da receita (não da contagem de itens) com custo confirmado — pondera por peso
- *  financeiro: 1 item caro com custo confirmado pesa mais que 10 itens baratos sem custo. */
-export function costCoverageOf(items:{revenue:number;costConfidence:CostConfidence}[]):{confirmedShare:number;totalRevenue:number}{
+ *  financeiro: 1 item caro com custo confirmado pesa mais que 10 itens baratos sem custo.
+ *  `applicable:false` quando não há receita no recorte — 0% de uma base vazia não é a
+ *  mesma coisa que 0% de uma base real sem nenhum custo confirmado, e a UI precisa
+ *  mostrar "não aplicável" em vez de uma porcentagem que sugere medição real. */
+export function costCoverageOf(items:{revenue:number;costConfidence:CostConfidence}[]):{confirmedShare:number;totalRevenue:number;applicable:boolean}{
  const totalRevenue=items.reduce((a,i)=>a+i.revenue,0);
  const confirmedRevenue=items.filter(i=>i.costConfidence==="confirmado").reduce((a,i)=>a+i.revenue,0);
- return {confirmedShare:totalRevenue?confirmedRevenue/totalRevenue:0,totalRevenue};
+ return {confirmedShare:totalRevenue?confirmedRevenue/totalRevenue:0,totalRevenue,applicable:totalRevenue>0};
 }
 
-export type SkuChannelRow={product_id:string;sku:string;product_name:string;channel:string;quantity:number;revenue:number;cost:number;costConfidence:CostConfidence;commission:number;freight:number;discount:number;tax:number;result:number};
-export type ProductByChannel={product_id:string;sku:string;product_name:string;channel:string;quantity:number;revenue:number;cmv:number;grossProfit:number;grossMarginPct:number;contributionMargin:number;contributionMarginPct:number;markup:number;costEstimated:boolean;costAbsent:boolean};
+export type SkuChannelRow={product_id:string;sku:string;product_name:string;channel:string;quantity:number;revenue:number;cost:number;costConfidence:CostConfidence;commission:number;freight:number;discount:number;tax:number;result:number;feesPending:boolean};
+export type ProductByChannel={product_id:string;sku:string;product_name:string;channel:string;quantity:number;revenue:number;cmv:number;grossProfit:number;grossMarginPct:number;contributionMargin:number;contributionMarginPct:number;markup:number;costEstimated:boolean;costAbsent:boolean;feesPending:boolean;marginConfidence:MarginConfidence};
 /** Granularidade adicional pedida na Entrega 1 (SKU + canal), calculada à parte — não
  *  substitui nem reaproveita o cálculo de `products` já existente em cmv/route.ts, que
  *  continua exatamente como está (contrato preservado).
@@ -68,21 +82,30 @@ export type ProductByChannel={product_id:string;sku:string;product_name:string;c
  *     `result` já líquido de comissão/frete/desconto/imposto por item), reaproveitando os
  *     mesmos números da aba Pedidos — nunca recalculado do zero, então nunca há dupla
  *     dedução das mesmas taxas.
- *  Pondera por soma de receita/resultado, nunca média aritmética das margens individuais. */
+ *  Pondera por soma de receita/resultado, nunca média aritmética das margens individuais.
+ *
+ *  Entrega 2 (ajuste residual pedido na revisão): propaga taxa pendente e confiabilidade
+ *  financeira pro agregado — antes o grupo só carregava custo estimado/ausente; agora
+ *  também sinaliza `feesPending` (qualquer item do grupo com taxa de marketplace ainda não
+ *  sincronizada) e `marginConfidence` (só "confiavel" quando TODO o grupo tem custo
+ *  confirmado e nenhuma taxa pendente — um único item provisório já torna o agregado
+ *  inteiro provisório, nunca escondido atrás da média). */
 export function consolidateBySkuChannel(rows:SkuChannelRow[]):ProductByChannel[]{
- const map=new Map<string,{product_id:string;sku:string;product_name:string;channel:string;quantity:number;revenue:number;cmv:number;contribution:number;cost_estimated:boolean;cost_absent:boolean}>();
+ const map=new Map<string,{product_id:string;sku:string;product_name:string;channel:string;quantity:number;revenue:number;cmv:number;contribution:number;cost_estimated:boolean;cost_absent:boolean;fees_pending:boolean}>();
  for(const row of rows){
   const key=`${row.product_id} ${row.sku} ${row.channel} ${row.product_name}`;
-  const agg=map.get(key)||{product_id:row.product_id,sku:row.sku,product_name:row.product_name,channel:row.channel,quantity:0,revenue:0,cmv:0,contribution:0,cost_estimated:false,cost_absent:false};
+  const agg=map.get(key)||{product_id:row.product_id,sku:row.sku,product_name:row.product_name,channel:row.channel,quantity:0,revenue:0,cmv:0,contribution:0,cost_estimated:false,cost_absent:false,fees_pending:false};
   agg.quantity+=row.quantity;agg.revenue+=row.revenue;agg.cmv+=row.cost;agg.contribution+=row.result;
   if(row.costConfidence==="estimado")agg.cost_estimated=true;
   if(row.costConfidence==="ausente")agg.cost_absent=true;
+  if(row.feesPending)agg.fees_pending=true;
   map.set(key,agg);
  }
  return [...map.values()].map(p=>{
   const grossProfit=p.revenue-p.cmv,grossMarginPct=p.revenue?grossProfit/p.revenue*100:0,markup=p.cmv?p.revenue/p.cmv:0;
   const contributionMarginPct=p.revenue?p.contribution/p.revenue*100:0;
-  return {product_id:p.product_id,sku:p.sku,product_name:p.product_name,channel:p.channel,quantity:p.quantity,revenue:p.revenue,cmv:p.cmv,grossProfit,grossMarginPct,contributionMargin:p.contribution,contributionMarginPct,markup,costEstimated:p.cost_estimated,costAbsent:p.cost_absent};
+  const marginConfidence:MarginConfidence=!p.cost_estimated&&!p.cost_absent&&!p.fees_pending?"confiavel":"provisoria";
+  return {product_id:p.product_id,sku:p.sku,product_name:p.product_name,channel:p.channel,quantity:p.quantity,revenue:p.revenue,cmv:p.cmv,grossProfit,grossMarginPct,contributionMargin:p.contribution,contributionMarginPct,markup,costEstimated:p.cost_estimated,costAbsent:p.cost_absent,feesPending:p.fees_pending,marginConfidence};
  }).sort((a,b)=>b.revenue-a.revenue);
 }
 
@@ -124,6 +147,21 @@ export function classifySourceStatus(opts:{connected:boolean;lastSuccess:SourceA
  const coverage:CoverageState=lastSuccess!.detail.includes("[cobertura:parcial]")?"parcial":lastSuccess!.detail.includes("[cobertura:completa]")?"completa":"desconhecida";
  return {state:"sucesso",coverage,lastSuccessAt:lastSuccess!.created_at,lastAttemptAt:lastSuccess!.created_at,stale:Date.now()-successTime>STALE_AFTER_MS,syncedWindow:window,note:lastSuccess!.detail};
 }
+/** Entrega 2 (ajuste residual pedido na revisão): "janela sincronizada" (o que a fonte
+ *  realmente cobriu da última vez) e "janela solicitada" (o período que a pessoa está
+ *  vendo agora, via filtro de data) são conceitos diferentes — antes só a sincronizada
+ *  aparecia, o que não dizia nada sobre se ELA cobre o que está sendo olhado agora.
+ *  Retorna null quando não dá pra comparar (sem janela sincronizada registrada ou datas
+ *  fora do formato esperado) — nunca assume cobertura por omissão. */
+export function requestedWithinSyncedWindow(requested:{from:string;to:string},syncedWindow:string|null):boolean|null{
+ if(!syncedWindow)return null;
+ const [syncedFrom,syncedTo]=syncedWindow.split("..");
+ if(!syncedFrom||!syncedTo||!requested.from||!requested.to)return null;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(syncedFrom)||!/^\d{4}-\d{2}-\d{2}$/.test(syncedTo))return null;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(requested.from)||!/^\d{4}-\d{2}-\d{2}$/.test(requested.to))return null;
+ return requested.from>=syncedFrom&&requested.to<=syncedTo;
+}
+
 function latestOf(a:SourceAuditEntry|null,b:SourceAuditEntry|null):string|null{
  if(!a)return b?.created_at??null;
  if(!b)return a.created_at;

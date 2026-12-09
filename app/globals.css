@@ -343,7 +343,7 @@
 .rentab-kpi-group{margin:0 0 14px}
 .rentab-kpi-group h3{font-size:11px;letter-spacing:.06em;color:#44536a;margin:0 0 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .rentab-kpi-group h3 small{font-size:9px;font-weight:600;color:var(--muted);text-transform:none;letter-spacing:0}
-.rentab-risk-grid{grid-template-columns:repeat(6,1fr)}
+.rentab-risk-grid{grid-template-columns:repeat(7,1fr)}
 .rentab-kpi-tile{text-align:left;cursor:pointer;border:1px solid var(--border);transition:box-shadow .15s;position:relative;padding-left:38px!important}
 .rentab-kpi-tile:hover{box-shadow:0 6px 18px #20314a14}
 .rentab-kpi-tile.disabled{cursor:default;opacity:.7}

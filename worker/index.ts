@@ -29,6 +29,7 @@ interface Env {
   AI_ENCRYPTION_KEY?: string;
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
+  OPENCLAW_API_KEY?: string;
   IMAGES: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
@@ -56,6 +57,7 @@ function bindGlobals(env: Env) {
   (globalThis as typeof globalThis & { __AI_ENCRYPTION_KEY__?: string }).__AI_ENCRYPTION_KEY__ = env.AI_ENCRYPTION_KEY;
   (globalThis as typeof globalThis & { __SUPABASE_URL__?: string }).__SUPABASE_URL__ = env.SUPABASE_URL;
   (globalThis as typeof globalThis & { __SUPABASE_SERVICE_ROLE_KEY__?: string }).__SUPABASE_SERVICE_ROLE_KEY__ = env.SUPABASE_SERVICE_ROLE_KEY;
+  (globalThis as typeof globalThis & { __OPENCLAW_API_KEY__?: string }).__OPENCLAW_API_KEY__ = env.OPENCLAW_API_KEY;
 }
 
 // Cinco crons distintos (ver dist do wrangler.json) pra cada um cair numa invocação

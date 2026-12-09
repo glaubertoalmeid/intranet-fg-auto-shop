@@ -1,0 +1,170 @@
+# Contrato de integração — OpenClaw (Pantera / Senhor Barriga)
+
+FG-CL-005 Entrega 2, item 5. Versão 1 — leitura + anotação auditável, sem alteração comercial.
+
+## Escopo desta etapa
+
+Este contrato cobre **apenas** a fila operacional de investigação financeira (`cmv_occurrences`,
+aba "Alertas e ações" da Central de Rentabilidade e Repasse). Ele permite que um agente OpenClaw
+(Pantera, Senhor Barriga ou outro identificado pelo parâmetro `agent`):
+
+- **Leia** as ocorrências detectadas (diagnóstico, evidências, status, histórico).
+- **Registre uma nota auditável** (observação, diagnóstico sugerido, ação sugerida) no histórico
+  de uma ocorrência específica.
+
+Ele **não permite**, nesta etapa, e por decisão explícita da OS:
+
+- Mudar `status` ou `responsible` de uma ocorrência — isso é exclusivo da pessoa, via PATCH em
+  `/api/marketplaces/bling/cmv/occurrences` (rota humana, autenticada por sessão).
+- Qualquer reajuste de preço real, publicação em marketplace ou outra ação comercial automática.
+- Criar, editar ou apagar qualquer dado fora da tabela `cmv_occurrences`.
+- Modificar agentes, cron jobs ou infraestrutura na VPS — isso exige autorização separada de
+  Glauber, fora do escopo deste contrato.
+
+## Autenticação
+
+Autenticação por segredo compartilhado, não por sessão de usuário — este é um contrato
+agente-a-agente, inspirado no mesmo padrão já usado em `app/api/watidy/webhook/route.ts`.
+
+```
+Authorization: Bearer <OPENCLAW_API_KEY>
+```
+
+- O segredo é provisionado pelo Glauber: localmente em `.dev.vars` (`OPENCLAW_API_KEY=...`, mínimo
+  32 caracteres) e em produção via `wrangler secret put OPENCLAW_API_KEY`. Claude Code não lê nem
+  escreve `.dev.vars` — provisionamento é manual, pelo próprio Glauber.
+- Requisição sem o header, com segredo incorreto ou com segredo curto (< 32 caracteres) recebe
+  `401 Não autorizado.`.
+- Não há sessão, cookie ou OAuth nesta etapa — é deliberadamente o mecanismo mais simples que já
+  existe no projeto, reaproveitado em vez de criado do zero.
+
+## Base URL
+
+- Produção: `https://intranet-fg-auto-shop.glaubertoalmeid.workers.dev`
+- Local (dev): `http://localhost:5173` (ou a porta ativa do `npx vite`)
+
+## Endpoints
+
+### `GET /api/integrations/openclaw/occurrences`
+
+Lista as ocorrências da fila, mais recentes primeiro (até 500 por chamada).
+
+Query params (opcionais, combináveis):
+
+| Param | Valores |
+|---|---|
+| `status` | `aberta` \| `em_investigacao` \| `aprovada` \| `rejeitada` \| `resolvida` |
+| `classification` | `negativa_confirmada` \| `negativa_provisoria` \| `abaixo_piso` \| `abaixo_ideal` \| `custo_ausente` \| `custo_estimado` \| `taxa_pendente` \| `inconsistencia_financeira` \| `recorrencia_sku_canal` |
+
+Exemplo:
+
+```bash
+curl -H "Authorization: Bearer $OPENCLAW_API_KEY" \
+  "https://intranet-fg-auto-shop.glaubertoalmeid.workers.dev/api/integrations/openclaw/occurrences?status=aberta"
+```
+
+Resposta `200`:
+
+```json
+{
+  "items": [
+    {
+      "id": 42,
+      "dedup_key": "negativa_confirmada:SALE123:ITEM1",
+      "classification": "negativa_confirmada",
+      "severity": "alta",
+      "sku": "KIT9293",
+      "product_name": "Par de Pinceis Detalhamento Interno e Externo N14",
+      "channel": "Shopee - Via APP Bling 14/04/2025 12:49:59",
+      "channel_order_ref": "261209E7Q1F2F4",
+      "data_source": "bling_cmv_sync",
+      "evidence": [{"label": "Margem calculada", "value": "-8,0%"}],
+      "diagnosis": "Resultado negativo com custo confirmado e nenhuma taxa pendente — hipótese de prejuízo real neste pedido, a confirmar por quem investigar.",
+      "diagnosis_confidence": "hipotese",
+      "suggested_action": "Revisar o preço de venda ou o custo cadastrado deste SKU no canal.",
+      "status": "aberta",
+      "responsible": "",
+      "history": [{"at": "2026-12-09T14:19:00.000Z", "event": "criada", "by": "Teste Dev", "note": "Detectada automaticamente..."}],
+      "occurrences_count": 1,
+      "first_seen_at": "2026-12-09T14:19:00.000Z",
+      "last_seen_at": "2026-12-09T14:19:00.000Z",
+      "period_start": "2026-11-01",
+      "period_end": "2026-12-09",
+      "created_by": "Teste Dev",
+      "updated_at": "2026-12-09T14:19:00.000Z"
+    }
+  ]
+}
+```
+
+`diagnosis_confidence` é **sempre** `"hipotese"` nesta versão — mesmo para a classificação
+`negativa_confirmada`, que só confirma o número da margem (custo confirmado, sem taxa pendente),
+nunca a causa raiz. Nenhum consumidor deste contrato deve tratar qualquer ocorrência como
+diagnóstico definitivo.
+
+### `POST /api/integrations/openclaw/occurrences`
+
+Acrescenta uma nota auditável ao histórico de uma ocorrência. Não aceita (e ignora silenciosamente,
+por não existirem no corpo esperado) qualquer tentativa de mudar `status` ou `responsible`.
+
+Corpo:
+
+```json
+{
+  "id": 42,
+  "agent": "pantera",
+  "note": "Verifiquei o pedido no Shopee Seller Center — desconto de frete grátis não refletido no Bling ainda.",
+  "diagnosis": "opcional — diagnóstico sugerido pelo agente",
+  "suggestedAction": "opcional — ação sugerida pelo agente"
+}
+```
+
+- `id` (obrigatório): id numérico da ocorrência (de um `GET` anterior).
+- `agent` (obrigatório): identificador do agente — `pantera`, `senhor_barriga` ou outro nome curto.
+  Usado para rotular a entrada no histórico (`by: "openclaw:<agent>"`) e na auditoria
+  (`audit_log`, ação `cmv.occurrence_openclaw_note`).
+- Pelo menos um de `note`, `diagnosis`, `suggestedAction` é obrigatório.
+
+**Proteção contra duplicidade**: se a nota (`note`+`diagnosis`+`suggestedAction` concatenados) for
+idêntica à última entrada de histórico já registrada pelo mesmo `agent` nessa ocorrência, a rota
+não cria uma segunda entrada — responde `200 {"ok": true, "duplicate": true}` sem escrever no
+banco. Só a última entrada é comparada: uma recorrência real do mesmo texto dias depois (após
+outras entradas no meio) é registrada normalmente, nunca descartada como duplicata.
+
+Resposta `200`: `{"ok": true}` (ou `{"ok": true, "duplicate": true}` quando a nota foi ignorada por já
+estar registrada).
+
+Erros: `400` (id/agent ausente, ou nenhum dos três campos de conteúdo preenchido), `401` (bearer
+inválido), `404` (ocorrência não encontrada), `500` (falha de banco).
+
+Exemplo:
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer $OPENCLAW_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{"id":42,"agent":"senhor_barriga","note":"Confirmado: custo do produto nunca foi lançado no Bling."}' \
+  "https://intranet-fg-auto-shop.glaubertoalmeid.workers.dev/api/integrations/openclaw/occurrences"
+```
+
+## Trilha de auditoria
+
+Toda nota do OpenClaw gera, nesta ordem: (1) uma entrada em `history` da própria ocorrência
+(visível na UI, aba "Alertas e ações" → "Fila de investigação (persistida)" → histórico), e (2)
+uma entrada em `audit_log` (D1), ação `cmv.occurrence_openclaw_note`, usuário `openclaw:<agent>`.
+Nenhuma das duas pode ser apagada pelo contrato — é só leitura/apêndice.
+
+## O que este contrato explicitamente NÃO cobre
+
+- Simulação de preço (`/api/marketplaces/bling/cmv/simulate-price`) — não exposta ao OpenClaw
+  nesta etapa; é uma ferramenta da UI humana.
+- Qualquer rota de sincronização Bling/Shopee/Mercado Livre.
+- Qualquer escrita em `products`, `cmv_sales`, `marketplace_settings` ou tokens OAuth.
+- Reconexão ou configuração de credenciais do próprio OpenClaw — isso é feito por Glauber,
+  manualmente, fora deste contrato.
+
+## Próximas etapas (fora desta entrega)
+
+Permitir alteração comercial automática (ex.: o próprio OpenClaw aprovar um reajuste simulado)
+exigiria uma nova OS explícita, com autorização separada de Glauber — não está implícito neste
+contrato nem deve ser inferido dele.

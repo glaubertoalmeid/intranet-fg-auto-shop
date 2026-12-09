@@ -6,7 +6,7 @@ import {getMercadoLivreConfig} from "../../../../../lib/mercado-livre";
 import {logAudit} from "../../../../../lib/audit";
 import {fetchAllRows,getSupabase} from "../../../../../lib/supabase";
 import {getRuntimeDb} from "../../../../../db/runtime";
-import {costConfidence,marginStatusOf,marginConfidenceOf,consolidateBySkuChannel,classifySourceStatus,costCoverageOf} from "../../../../../lib/cmv-client";
+import {costConfidence,marginStatusOf,marginConfidenceOf,consolidateBySkuChannel,classifySourceStatus,costCoverageOf,requestedWithinSyncedWindow} from "../../../../../lib/cmv-client";
 
 type AnyRecord=Record<string,unknown>;
 const record=(v:unknown):AnyRecord=>v&&typeof v==="object"&&!Array.isArray(v)?v as AnyRecord:{};
@@ -206,6 +206,69 @@ export async function POST(request:Request){
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível sincronizar as vendas."},{status:500})}
 }
 
+export type CmvQueryFilters={from:string;to:string;channel:string;brand:string;category:string;seller:string;product:string;orderRef:string};
+export type DecomposedItem={sale_id:string;item_id:string;product_id:string;channel_order_ref:string;sale_date:string;channel:string;product_name:string;sku:string;quantity:number;revenue:number;cost:number;commission:number;freight:number;discount:number;tax:number;netPayout:number;result:number;margin:number;marginStatus:ReturnType<typeof marginStatusOf>;costConfidence:ReturnType<typeof costConfidence>;marginConfidence:ReturnType<typeof marginConfidenceOf>;feesPending:boolean};
+
+/** Carrega e decompõe os itens de venda do período/filtros pedidos — extraído do GET
+ *  original (Entrega 2) pra ser reaproveitado também pela fila de ocorrências
+ *  (cmv/occurrences/route.ts), que precisa dos mesmos itens já decompostos pra rodar a
+ *  detecção. Nunca duplicar esta lógica em outro arquivo — qualquer ajuste no rateio de
+ *  comissão/frete/imposto/desconto tem que valer para os dois consumidores ao mesmo tempo. */
+export async function loadCmvItems(filters:CmvQueryFilters):Promise<{rows:(CmvSaleRow&{item_id:string})[];items:DecomposedItem[]}>{
+ const {from,to,channel,brand,category,seller,product,orderRef}=filters;
+ const supabase=getSupabase();
+ const rows=await fetchAllRows<CmvSaleRow&{item_id:string}>((from_,to_)=>{
+  // Pedidos cancelados/devolvidos na Shopee ou no Mercado Livre não aparecem assim no
+  // Bling (confirmado: Bling mostrava "Atendido" num pedido que a própria Shopee já
+  // tinha marcado CANCELLED) — por isso o filtro de cancelamento usa o status verificado
+  // direto na plataforma (ver syncShopeeFees / checkMlStatus), não o que o Bling diz.
+  let query=supabase.from("cmv_sales").select("sale_id,item_id,sale_date,product_id,sku,product_name,quantity,revenue,cost,cost_estimated,channel,seller,customer_name,commission,freight_cost,other_fees,channel_order_ref").eq("cancelled",false).range(from_,to_);
+  if(isDate(from))query=query.gte("sale_date",from);
+  if(isDate(to))query=query.lte("sale_date",to);
+  if(channel)query=query.eq("channel",channel);
+  if(brand)query=query.eq("brand",brand);
+  if(category)query=query.eq("category",category);
+  if(seller)query=query.eq("seller",seller);
+  if(product)query=query.or(`product_name.ilike.%${product}%,sku.ilike.%${product}%`);
+  if(orderRef)query=query.or(`channel_order_ref.ilike.%${orderRef}%,sale_id.ilike.%${orderRef}%`);
+  return query;
+ });
+
+ // "Imposto" não existe em nenhum campo do Bling nem das APIs de marketplace (confirmado
+ // testando pedidos reais) — é o usuário quem configura a alíquota por canal.
+ const {data:marginRows}=await supabase.from("cmv_margin_config").select("channel,tax_rate,margin_min,margin_ideal,active").eq("active",true);
+ const marginByChannel=new Map((marginRows||[]).map(m=>[m.channel,m as {tax_rate:number;margin_min:number;margin_ideal:number}]));
+ const marginFor=(ch:string)=>marginByChannel.get(ch)||marginByChannel.get("geral")||{tax_rate:0,margin_min:0,margin_ideal:0};
+
+ // Comissão/frete/desconto vêm gravados no nível do PEDIDO (duplicados em cada item do
+ // mesmo pedido — ver saleRows), então primeiro soma-se o faturamento por pedido pra
+ // ratear proporcionalmente ao valor de cada item, igual o JoddaIA faz.
+ const orderRevenue=new Map<string,number>();
+ for(const row of rows)orderRevenue.set(row.sale_id,(orderRevenue.get(row.sale_id)||0)+num(row.revenue));
+
+ const items=rows.map(row=>{
+  const totalRevenue=orderRevenue.get(row.sale_id)||0,share=totalRevenue?num(row.revenue)/totalRevenue:0;
+  const commission=num(row.commission)*share,freight=num(row.freight_cost)*share,discount=num(row.other_fees)*share;
+  const cfg=marginFor(row.channel),tax=num(row.revenue)*(num(cfg.tax_rate)/100);
+  // "Repasse" precisa bater exatamente com o valor que o Mercado Livre/Shopee realmente
+  // depositam (pra servir de conferência contra a tela deles) — o imposto não é descontado
+  // por nenhuma das duas plataformas, é uma obrigação própria do vendedor, então só entra
+  // no cálculo de "Resultado" (lucro real), nunca no "Repasse".
+  const cmv=num(row.quantity)*num(row.cost),netPayout=num(row.revenue)-commission-freight-discount,result=netPayout-tax-cmv;
+  const margin=row.revenue?result/row.revenue*100:0;
+  const confidence=costConfidence(num(row.cost),Boolean(row.cost_estimated));
+  const marginStatus=marginStatusOf(margin,{margin_min:num(cfg.margin_min),margin_ideal:num(cfg.margin_ideal)},confidence);
+  const feesPending=commission===0&&freight===0&&/shopee/i.test(row.channel);
+  const marginConfidence=marginConfidenceOf(confidence,feesPending);
+  return {sale_id:row.sale_id,item_id:row.item_id,product_id:row.product_id,channel_order_ref:row.channel_order_ref,sale_date:row.sale_date,channel:row.channel,product_name:row.product_name,sku:row.sku,quantity:row.quantity,revenue:num(row.revenue),cost:cmv,commission,freight,discount,tax,netPayout,result,margin,marginStatus,costConfidence:confidence,marginConfidence,feesPending};
+ // Ordena por data e, dentro do mesmo dia, mantém os itens de um mesmo pedido juntos
+ // (sale_id) em vez de intercalar com itens de outro pedido só porque caíram na mesma
+ // data — e dentro do pedido preserva a ordem original dos itens (item_id).
+ }).sort((a,b)=>b.sale_date.localeCompare(a.sale_date)||a.sale_id.localeCompare(b.sale_id)||a.item_id.localeCompare(b.item_id));
+
+ return {rows,items};
+}
+
 export async function GET(request:Request){
  try{
   await requirePermission("relatorios_cmv");
@@ -214,22 +277,7 @@ export async function GET(request:Request){
   const channel=url.searchParams.get("channel")||"",brand=url.searchParams.get("brand")||"",category=url.searchParams.get("category")||"",seller=url.searchParams.get("seller")||"",product=url.searchParams.get("product")||"",orderRef=url.searchParams.get("orderRef")||"";
 
   const supabase=getSupabase();
-  const rows=await fetchAllRows<CmvSaleRow&{item_id:string}>((from_,to_)=>{
-   // Pedidos cancelados/devolvidos na Shopee ou no Mercado Livre não aparecem assim no
-   // Bling (confirmado: Bling mostrava "Atendido" num pedido que a própria Shopee já
-   // tinha marcado CANCELLED) — por isso o filtro de cancelamento usa o status verificado
-   // direto na plataforma (ver syncShopeeFees / checkMlStatus), não o que o Bling diz.
-   let query=supabase.from("cmv_sales").select("sale_id,item_id,sale_date,product_id,sku,product_name,quantity,revenue,cost,cost_estimated,channel,seller,customer_name,commission,freight_cost,other_fees,channel_order_ref").eq("cancelled",false).range(from_,to_);
-   if(isDate(from))query=query.gte("sale_date",from);
-   if(isDate(to))query=query.lte("sale_date",to);
-   if(channel)query=query.eq("channel",channel);
-   if(brand)query=query.eq("brand",brand);
-   if(category)query=query.eq("category",category);
-   if(seller)query=query.eq("seller",seller);
-   if(product)query=query.or(`product_name.ilike.%${product}%,sku.ilike.%${product}%`);
-   if(orderRef)query=query.or(`channel_order_ref.ilike.%${orderRef}%,sale_id.ilike.%${orderRef}%`);
-   return query;
-  });
+  const {rows,items}=await loadCmvItems({from,to,channel,brand,category,seller,product,orderRef});
 
   const byProduct=new Map<string,{product_id:string;sku:string;product_name:string;quantity:number;revenue:number;cmv:number;cost_estimated:boolean}>();
   for(const row of rows){
@@ -241,38 +289,6 @@ export async function GET(request:Request){
   }
   const products=[...byProduct.values()].map(p=>{const profit=p.revenue-p.cmv;return{...p,profit,margin:p.revenue?profit/p.revenue*100:0,markup:p.cmv?p.revenue/p.cmv:0,costEstimated:p.cost_estimated}}).sort((a,b)=>b.revenue-a.revenue);
   const totals=products.reduce((a,p)=>({revenue:a.revenue+p.revenue,cmv:a.cmv+p.cmv,profit:a.profit+p.profit}),{revenue:0,cmv:0,profit:0});
-
-  // "Imposto" não existe em nenhum campo do Bling nem das APIs de marketplace (confirmado
-  // testando pedidos reais) — é o usuário quem configura a alíquota por canal.
-  const {data:marginRows}=await supabase.from("cmv_margin_config").select("channel,tax_rate,margin_min,margin_ideal,active").eq("active",true);
-  const marginByChannel=new Map((marginRows||[]).map(m=>[m.channel,m as {tax_rate:number;margin_min:number;margin_ideal:number}]));
-  const marginFor=(ch:string)=>marginByChannel.get(ch)||marginByChannel.get("geral")||{tax_rate:0,margin_min:0,margin_ideal:0};
-
-  // Comissão/frete/desconto vêm gravados no nível do PEDIDO (duplicados em cada item do
-  // mesmo pedido — ver saleRows), então primeiro soma-se o faturamento por pedido pra
-  // ratear proporcionalmente ao valor de cada item, igual o JoddaIA faz.
-  const orderRevenue=new Map<string,number>();
-  for(const row of rows)orderRevenue.set(row.sale_id,(orderRevenue.get(row.sale_id)||0)+num(row.revenue));
-
-  const items=rows.map(row=>{
-   const totalRevenue=orderRevenue.get(row.sale_id)||0,share=totalRevenue?num(row.revenue)/totalRevenue:0;
-   const commission=num(row.commission)*share,freight=num(row.freight_cost)*share,discount=num(row.other_fees)*share;
-   const cfg=marginFor(row.channel),tax=num(row.revenue)*(num(cfg.tax_rate)/100);
-   // "Repasse" precisa bater exatamente com o valor que o Mercado Livre/Shopee realmente
-   // depositam (pra servir de conferência contra a tela deles) — o imposto não é descontado
-   // por nenhuma das duas plataformas, é uma obrigação própria do vendedor, então só entra
-   // no cálculo de "Resultado" (lucro real), nunca no "Repasse".
-   const cmv=num(row.quantity)*num(row.cost),netPayout=num(row.revenue)-commission-freight-discount,result=netPayout-tax-cmv;
-   const margin=row.revenue?result/row.revenue*100:0;
-   const confidence=costConfidence(num(row.cost),Boolean(row.cost_estimated));
-   const marginStatus=marginStatusOf(margin,{margin_min:num(cfg.margin_min),margin_ideal:num(cfg.margin_ideal)},confidence);
-   const feesPending=commission===0&&freight===0&&/shopee/i.test(row.channel);
-   const marginConfidence=marginConfidenceOf(confidence,feesPending);
-   return {sale_id:row.sale_id,item_id:row.item_id,product_id:row.product_id,channel_order_ref:row.channel_order_ref,sale_date:row.sale_date,channel:row.channel,product_name:row.product_name,sku:row.sku,quantity:row.quantity,revenue:num(row.revenue),cost:cmv,commission,freight,discount,tax,netPayout,result,margin,marginStatus,costConfidence:confidence,marginConfidence,feesPending};
-  // Ordena por data e, dentro do mesmo dia, mantém os itens de um mesmo pedido juntos
-  // (sale_id) em vez de intercalar com itens de outro pedido só porque caíram na mesma
-  // data — e dentro do pedido preserva a ordem original dos itens (item_id).
-  }).sort((a,b)=>b.sale_date.localeCompare(a.sale_date)||a.sale_id.localeCompare(b.sale_id)||a.item_id.localeCompare(b.item_id));
 
   const ordersTotals=items.reduce((a,o)=>({revenue:a.revenue+o.revenue,commission:a.commission+o.commission,freight_cost:a.freight_cost+o.freight,other_fees:a.other_fees+o.discount,tax:a.tax+o.tax,netPayout:a.netPayout+o.netPayout,result:a.result+o.result}),{revenue:0,commission:0,freight_cost:0,other_fees:0,tax:0,netPayout:0,result:0});
   const orderCount=new Set(rows.map(r=>r.sale_id)).size;
@@ -291,7 +307,7 @@ export async function GET(request:Request){
   // Entrega 1.1: recebe `items` (já decomposto por comissão/frete/desconto/imposto), não
   // `rows` cru — senão a margem de contribuição por SKU/canal viraria só lucro bruto de
   // novo, igual o erro apontado pela revisão.
-  const productsByChannel=consolidateBySkuChannel(items.map(i=>({product_id:i.product_id,sku:i.sku,product_name:i.product_name,channel:i.channel,quantity:i.quantity,revenue:i.revenue,cost:i.cost,costConfidence:i.costConfidence,commission:i.commission,freight:i.freight,discount:i.discount,tax:i.tax,result:i.result})));
+  const productsByChannel=consolidateBySkuChannel(items.map(i=>({product_id:i.product_id,sku:i.sku,product_name:i.product_name,channel:i.channel,quantity:i.quantity,revenue:i.revenue,cost:i.cost,costConfidence:i.costConfidence,commission:i.commission,freight:i.freight,discount:i.discount,tax:i.tax,result:i.result,feesPending:i.feesPending})));
   const skuCount=new Set(rows.map(r=>r.sku).filter(Boolean)).size;
   const costCoverage=costCoverageOf(items);
 
@@ -311,10 +327,16 @@ export async function GET(request:Request){
    lastRun("cmv.shopee_fees_sync"),lastRun("cmv.sync_error","shopee"),
    lastRun("cmv.ml_status_check"),lastRun("cmv.sync_error","mercado_livre"),
   ]);
+  // Entrega 2 (ajuste residual pedido na revisão): janela SOLICITADA (o período que a
+  // pessoa está filtrando agora) é um conceito diferente de janela SINCRONIZADA (o que a
+  // fonte cobriu na última sincronização) — withinSyncedWindow deixa explícito quando o
+  // período pedido pode não estar totalmente coberto pelo que já foi sincronizado.
+  const requestedWindow={from:isDate(from)?from:"",to:isDate(to)?to:""};
+  const withSync=(status:ReturnType<typeof classifySourceStatus>)=>({...status,withinSyncedWindow:requestedWithinSyncedWindow(requestedWindow,status.syncedWindow)});
   const syncStatus={
-   bling:classifySourceStatus({connected:Boolean(blingCfg.accessToken&&blingCfg.refreshToken),lastSuccess:blingSuccess,lastFailure:blingFailure,syncedWindowTarget:blingSuccess?.target}),
-   shopee:classifySourceStatus({connected:Boolean(shopeeCfg.accessToken&&shopeeCfg.refreshToken),lastSuccess:shopeeSuccess,lastFailure:shopeeFailure,syncedWindowTarget:shopeeSuccess?.target}),
-   mercado_livre:classifySourceStatus({connected:Boolean(mlCfg.accessToken&&mlCfg.refreshToken),lastSuccess:mlSuccess,lastFailure:mlFailure,syncedWindowTarget:mlSuccess?.target}),
+   bling:withSync(classifySourceStatus({connected:Boolean(blingCfg.accessToken&&blingCfg.refreshToken),lastSuccess:blingSuccess,lastFailure:blingFailure,syncedWindowTarget:blingSuccess?.target})),
+   shopee:withSync(classifySourceStatus({connected:Boolean(shopeeCfg.accessToken&&shopeeCfg.refreshToken),lastSuccess:shopeeSuccess,lastFailure:shopeeFailure,syncedWindowTarget:shopeeSuccess?.target})),
+   mercado_livre:withSync(classifySourceStatus({connected:Boolean(mlCfg.accessToken&&mlCfg.refreshToken),lastSuccess:mlSuccess,lastFailure:mlFailure,syncedWindowTarget:mlSuccess?.target})),
   };
 
   return NextResponse.json({
@@ -322,7 +344,7 @@ export async function GET(request:Request){
    items,itemCount:items.length,skuCount,costCoverage,
    ordersTotals:{...ordersTotals,orderCount,ticketMedio:orderCount?ordersTotals.revenue/orderCount:0,margin:ordersTotals.revenue?ordersTotals.result/ordersTotals.revenue*100:0},
    filters:{channels:distinct("channel"),brands:distinct("brand"),categories:distinct("category"),sellers:distinct("seller")},
-   syncStatus,
+   syncStatus,requestedWindow,
   });
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível carregar o relatório."},{status:500})}
 }
