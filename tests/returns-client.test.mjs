@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import {
  nextMlPage, mergeMlPages, nextShopeePage, mergeShopeePages, synthesizeUnavailableCoverage, isCaseOpen, MAX_PAGES_PER_PLATFORM,
  isOverdueForSeller, isDueSoonForSeller, isUrgentForSeller, financialState, financialLabel, financialTone, createRequestSequencer,
+ primaryDeadline, financialBreakdown, statusDisplay,
 } from '../lib/returns-client.ts';
 
 const DAY = 86400000;
@@ -219,4 +220,87 @@ test('createRequestSequencer: uma única chamada em andamento, sem nenhuma nova 
  const seqr = createRequestSequencer();
  const only = seqr.next();
  assert.equal(seqr.isCurrent(only), true);
+});
+
+// --- Correção pós-homologação FG-PT-004, P1 "Regras operacionais": primaryDeadline -------------
+
+test('primaryDeadline prioriza o prazo do VENDEDOR mesmo quando não é o cronologicamente mais próximo', () => {
+ const c = caseWith({deadlines: [deadline('buyer', NOW - 5 * DAY), deadline('seller', NOW + DAY)]});
+ const d = primaryDeadline(c);
+ assert.equal(d.actor, 'seller');
+});
+
+test('primaryDeadline cai pro prazo mais próximo de qualquer ator quando não há prazo do vendedor', () => {
+ const c = caseWith({deadlines: [deadline('carrier', NOW + 3 * DAY), deadline('buyer', NOW + DAY)]});
+ const d = primaryDeadline(c);
+ assert.equal(d.actor, 'buyer');
+});
+
+test('primaryDeadline retorna null quando o caso não tem nenhum prazo informado', () => {
+ assert.equal(primaryDeadline(caseWith({deadlines: []})), null);
+});
+
+// --- Correção pós-homologação FG-PT-004, P1 "Financeiro": financialBreakdown -------------------
+
+test('financialBreakdown reproduz a amostra do relatório FG-PT-004: 7 casos R$2.481,75; 4 cancelados R$2.059,85; 3 ativos R$421,90', () => {
+ const activeCase = (amount, reconciled = null) => caseWith({provider_status: 'PROCESSING', financial: {currency: 'BRL', refund_amount: amount, seller_compensation: null, reconciled}});
+ const cancelledCase = (amount) => caseWith({provider_status: 'CANCELLED', financial: {currency: 'BRL', refund_amount: amount, seller_compensation: null, reconciled: null}});
+ const cases = [
+  activeCase('140.63'), activeCase('140.63'), activeCase('140.64'), // 3 ativos somando 421.90
+  cancelledCase('514.96'), cancelledCase('514.96'), cancelledCase('514.96'), cancelledCase('514.97'), // 4 cancelados somando 2059.85
+ ];
+ const b = financialBreakdown(cases);
+ assert.equal(b.total.BRL.toFixed(2), '2481.75');
+ assert.equal(b.active.BRL.toFixed(2), '421.90');
+ // nenhum dos 7 casos acima tem reconciled===true, então "confirmado" fica vazio — nunca inventado.
+ assert.equal(b.confirmed.BRL, undefined);
+});
+
+test('financialBreakdown: "active" nunca inclui valor de caso encerrado/cancelado, mesmo que "total" inclua', () => {
+ const cases = [caseWith({provider_status: 'closed', platform: 'mercado_livre', financial: {currency: 'BRL', refund_amount: '300.00', seller_compensation: null, reconciled: null}})];
+ const b = financialBreakdown(cases);
+ assert.equal(b.total.BRL, 300);
+ assert.equal(b.active.BRL, undefined);
+});
+
+test('financialBreakdown: "confirmed" só soma casos com financialState()==="conciliado" (reconciled===true)', () => {
+ const cases = [
+  caseWith({financial: {currency: 'BRL', refund_amount: '100.00', seller_compensation: null, reconciled: true}}),
+  caseWith({financial: {currency: 'BRL', refund_amount: '50.00', seller_compensation: null, reconciled: false}}),
+  caseWith({financial: {currency: 'BRL', refund_amount: '25.00', seller_compensation: null, reconciled: null}}),
+ ];
+ const b = financialBreakdown(cases);
+ assert.equal(b.confirmed.BRL, 100);
+ assert.equal(b.total.BRL, 175);
+});
+
+test('financialBreakdown separa por moeda e ignora casos sem valor nominal', () => {
+ const cases = [
+  caseWith({financial: {currency: 'BRL', refund_amount: '10.00', seller_compensation: null, reconciled: null}}),
+  caseWith({financial: {currency: 'USD', refund_amount: '5.00', seller_compensation: null, reconciled: null}}),
+  caseWith({financial: {currency: null, refund_amount: null, seller_compensation: null, reconciled: null}}),
+ ];
+ const b = financialBreakdown(cases);
+ assert.equal(b.total.BRL, 10);
+ assert.equal(b.total.USD, 5);
+ assert.equal(Object.keys(b.total).length, 2); // o caso sem valor nominal não entra em nenhum bucket
+});
+
+// --- Correção pós-homologação FG-PT-004, P2 "Apresentação": statusDisplay ----------------------
+
+test('statusDisplay traduz os status já confirmados contra a documentação oficial citada neste código, preservando o código original', () => {
+ assert.equal(statusDisplay(caseWith({platform: 'mercado_livre', provider_status: 'opened'})), 'Aberta (opened)');
+ assert.equal(statusDisplay(caseWith({platform: 'mercado_livre', provider_status: 'closed'})), 'Encerrada (closed)');
+ assert.equal(statusDisplay(caseWith({platform: 'shopee', provider_status: 'CANCELLED'})), 'Cancelada (CANCELLED)');
+ assert.equal(statusDisplay(caseWith({platform: 'shopee', provider_status: 'CLOSED'})), 'Encerrada (CLOSED)');
+ assert.equal(statusDisplay(caseWith({platform: 'shopee', provider_status: 'REJECTED'})), 'Rejeitada (REJECTED)');
+});
+
+test('statusDisplay nunca inventa tradução pra um status não confirmado — mostra só o código original', () => {
+ assert.equal(statusDisplay(caseWith({platform: 'shopee', provider_status: 'PROCESSING'})), 'PROCESSING');
+ assert.equal(statusDisplay(caseWith({platform: 'shopee', provider_status: 'ACCEPTED'})), 'ACCEPTED');
+});
+
+test('statusDisplay devolve "—" quando o provedor não informou status', () => {
+ assert.equal(statusDisplay(caseWith({provider_status: ''})), '—');
 });
