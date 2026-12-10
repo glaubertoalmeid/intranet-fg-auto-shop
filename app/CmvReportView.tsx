@@ -23,7 +23,9 @@ type OccurrenceHistory={at:string;event:string;by:string;note:string};
 type Occurrence={id:number;dedup_key:string;classification:string;severity:"alta"|"media"|"baixa";sku:string;product_name:string;channel:string;channel_order_ref:string;data_source:string;evidence:OccurrenceEvidence[];diagnosis:string;diagnosis_confidence:string;suggested_action:string;status:string;responsible:string;history:OccurrenceHistory[];occurrences_count:number;first_seen_at:string;last_seen_at:string;period_start:string|null;period_end:string|null;created_by:string;updated_at:string};
 type SimAssumptions={costSource:string;dimsSource:string;packagingCostIsZeroAssumed:boolean;extraCostIsZeroAssumed:boolean;rateConfigUpdatedAt:string|null;rateConfigUpdatedBy:string|null;rateConfigIsDefault:boolean};
 type SimResult={ok?:boolean;salePrice?:number;profit?:number;margin?:number;fee?:number;note?:string;error?:string;limitation?:boolean;productFound?:boolean;listPriceSuggested?:number|null;assumptions?:SimAssumptions};
-type MarginConfig={channel:string;tax_rate:number;margin_min:number;margin_ideal:number;active:boolean};
+type PricingMethod="contribution_margin"|"markup_cost";
+type MarginConfig={channel:string;tax_rate:number;margin_min:number;margin_ideal:number;pricing_method:PricingMethod;markup_ideal:number|null;active:boolean};
+const pricingMethodLabel:Record<PricingMethod,string>={contribution_margin:"Margem de contribuição",markup_cost:"Markup sobre custo"};
 type Dre={receitaBruta:number;impostosVendas:number;receitaLiquida:number;cmv:number;lucroBruto:number;comissaoFrete:number;despesasOperacionais:number;resultadoOperacional:number;receitasFinanceiras:number;despesasFinanceiras:number;resultadoFinanceiro:number;resultadoAntesNaoOp:number;receitasNaoOperacionais:number;despesasNaoOperacionais:number;resultadoNaoOperacional:number;resultadoAntesImpostoLucro:number;impostosSobreLucro:number;lucroLiquido:number;margemLiquida:number;categorias:{linha:string;categoria:string;total:number}[];semCategoria:{count:number;total:number};foraDre:number;totalLancamentosDespesas:number};
 type View="visao_geral"|"pedidos"|"produtos"|"alertas"|"dre"|"regras";
 type QuickFilter="todos"|"negativa_confirmada"|"negativa_provisoria"|"abaixo_piso"|"abaixo_ideal"|"custo_desconhecido"|"taxa_pendente";
@@ -51,7 +53,7 @@ const stateTone:Record<SourceState,"neutral"|"critical"|"warning"|"good">={nunca
 const coverageLabel:Record<CoverageState,string>={completa:"Cobertura completa",parcial:"Cobertura parcial",desconhecida:"Cobertura desconhecida (log sem marcador)"};
 const coverageTone:Record<CoverageState,"warning"|"good">={completa:"good",parcial:"warning",desconhecida:"warning"};
 const marginStatusLabel:Record<MarginStatus,string>={negativa:"Margem negativa",abaixo_piso:"Abaixo do piso",abaixo_ideal:"Abaixo da meta ideal",bom:"Saudável",desconhecida:"Desconhecida"};
-const occClassificationLabel:Record<string,string>={negativa_confirmada:"Prejuízo confirmado",negativa_provisoria:"Margem negativa provisória",abaixo_piso:"Abaixo do piso",abaixo_ideal:"Abaixo da meta ideal",custo_ausente:"Custo ausente",custo_estimado:"Custo estimado",taxa_pendente:"Taxa pendente",inconsistencia_financeira:"Inconsistência financeira",recorrencia_sku_canal:"Recorrência por SKU/canal"};
+const occClassificationLabel:Record<string,string>={negativa_confirmada:"Prejuízo confirmado",negativa_provisoria:"Margem negativa provisória",abaixo_piso:"Abaixo do piso",abaixo_ideal:"Abaixo da meta ideal",custo_ausente:"Custo ausente",custo_estimado:"Custo estimado",taxa_pendente:"Taxa pendente",inconsistencia_financeira:"Inconsistência financeira",recorrencia_sku_canal:"Recorrência por SKU/canal",aumento_custo:"Aumento de custo"};
 const occStatusLabel:Record<string,string>={aberta:"Aberta",em_investigacao:"Em investigação",aprovada:"Aprovada",rejeitada:"Rejeitada",resolvida:"Resolvida"};
 const occSeverityLabel:Record<string,string>={alta:"Alta",media:"Média",baixa:"Baixa"};
 
@@ -323,7 +325,9 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
   const form=e.currentTarget;
   setMarginBusy(true);setMarginError("");
   const f=new FormData(form);
-  const r=await fetch("/api/marketplaces/bling/cmv-margin-config",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({channel:f.get("channel"),taxRate:Number(f.get("taxRate")),marginMin:Number(f.get("marginMin")),marginIdeal:Number(f.get("marginIdeal")),active:true})});
+  const pricingMethod=String(f.get("pricingMethod")||"contribution_margin");
+  const markupIdealRaw=f.get("markupIdeal");
+  const r=await fetch("/api/marketplaces/bling/cmv-margin-config",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({channel:f.get("channel"),taxRate:Number(f.get("taxRate")),marginMin:Number(f.get("marginMin")),marginIdeal:Number(f.get("marginIdeal")),pricingMethod,markupIdeal:pricingMethod==="markup_cost"&&markupIdealRaw?Number(markupIdealRaw):null,active:true})});
   const d=await r.json();setMarginBusy(false);
   if(!r.ok){setMarginError(d.error||"Não foi possível salvar.");return}
   form.reset();await loadMargins();await loadReport();
@@ -431,7 +435,7 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
  const selectedItem=filteredItems.find(o=>itemKey(o)===selectedItemKey)||filteredItems[0]||null;
  const selectedProduct=sortedProducts.find(p=>productKey(p)===selectedProductKey)||sortedProducts[0]||null;
 
- return <div className="cmv-area rentab-area"><header className="cmv-head rentab-head-compact"><div><p className="eyebrow">GESTÃO DE RENTABILIDADE</p><h1>Central de Rentabilidade e Repasse</h1></div><div className="head-actions"><div className="rentab-sync-menu-wrap">
+ return <div className="cmv-area rentab-area"><header className="cmv-head rentab-head-compact"><div><p className="eyebrow">CMV, PREÇOS E REPASSE POR CANAL</p><h1>Gestão de Rentabilidade</h1></div><div className="head-actions"><div className="rentab-sync-menu-wrap">
    <button className="secondary" onClick={()=>setSyncMenuOpen(v=>!v)}>⚙ Sincronização {syncMenuOpen?"▴":"▾"}</button>
    {syncMenuOpen&&<><div className="rentab-sync-menu-backdrop" onClick={()=>setSyncMenuOpen(false)}/><div className="rentab-sync-menu">
     {isMaster&&<button onClick={()=>{setSettings(true);setSyncMenuOpen(false)}}>⚙ Configurar Bling</button>}
@@ -465,7 +469,7 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
  </div>
 
  {view==="visao_geral"?<>
-  <section className="rentab-hero"><div className="rentab-hero-icon"><HeroIcon/></div><div className="rentab-hero-text"><h2>Central de Rentabilidade e Repasse</h2><p>{ordersTotals.orderCount} pedido(s) · {itemCount} item(ns) · {skuCount} SKU(s) distintos no período</p></div>{riskItems.length>0&&<button className="rentab-hero-flag" onClick={()=>setView("alertas")}>{riskItems.length} registro(s) pedem atenção</button>}</section>
+  <section className="rentab-hero"><div className="rentab-hero-icon"><HeroIcon/></div><div className="rentab-hero-text"><h2>Gestão de Rentabilidade</h2><p>{ordersTotals.orderCount} pedido(s) · {itemCount} item(ns) · {skuCount} SKU(s) distintos no período</p></div>{riskItems.length>0&&<button className="rentab-hero-flag" onClick={()=>setView("alertas")}>{riskItems.length} registro(s) pedem atenção</button>}</section>
   <section className="rentab-kpi-group"><h3>Indicadores gerenciais{aggregatesProvisional&&<span className="rentab-provisional-badge">provisórios — cobertura de custo abaixo de 100% ou taxa pendente no recorte</span>}</h3><div className="cmv-kpis">
    <article className="panel rentab-kpi-tile"><KpiIcon name="faturamento"/><span>FATURAMENTO</span><strong>{money(ordersTotals.revenue)}</strong></article>
    <article className="panel rentab-kpi-tile"><KpiIcon name="repasse"/><span>REPASSE ESPERADO</span><strong>{money(ordersTotals.netPayout)}</strong><small>estimado (Bling + taxas de marketplace)</small></article>
@@ -597,17 +601,20 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
   {dre.categorias.length>0&&<section className="panel cmv-table"><div className="table-head"><strong>Despesas por categoria</strong><span> · {dre.totalLancamentosDespesas} lançamento(s) sincronizados no período</span></div><div className="cmv-columns" style={{gridTemplateColumns:"2fr 1fr",minWidth:"auto"}}><span>Categoria</span><span>Total</span></div><div>{dre.categorias.map(c=><div className="cmv-columns dark-cells" style={{gridTemplateColumns:"2fr 1fr",minWidth:"auto"}} key={c.linha+c.categoria}><span>{c.categoria}</span><span>{money(c.total)}</span></div>)}</div></section>}
   </>}
  </>:<>
-  <div className="import-note"><strong>Por que configurar o imposto aqui</strong><p>Nem o Bling nem as APIs da Shopee/Mercado Livre trazem a alíquota de imposto da venda — defina abaixo o % que sai do faturamento em cada canal, além da margem mínima (alerta vermelho) e ideal (verde) usadas para colorir o resultado por item. A referência de piso 10%/alvo 15% proposta na OS é apenas sugestão — nenhum valor é gravado automaticamente.</p></div>
+  <div className="import-note"><strong>Por que configurar o imposto aqui</strong><p>Nem o Bling nem as APIs da Shopee/Mercado Livre trazem a alíquota de imposto da venda — defina abaixo o % que sai do faturamento em cada canal, além da margem mínima (alerta vermelho) e ideal (verde) usadas para colorir o resultado por item. A margem mínima/ideal aqui é um PARÂMETRO ANTERIOR, ainda sem aprovação definitiva — nenhum valor é alterado automaticamente por esta entrega.</p></div>
+  <div className="cost-note"><strong>Política comercial (FIN-01 Gestão de Rentabilidade Rev01)</strong><p>Mercado Livre e Shopee: margem de contribuição ideal 15%. Loja física e Nuvemshop: markup 50% sobre o custo. Markup e margem de contribuição são conceitos diferentes — um markup de 50% NÃO equivale a 50% de margem de contribuição; por isso ficam em campos separados abaixo. O preço recomendado por este método aparece em Inteligência Comercial → Preços e margens, ao lado do preço estimado por taxas históricas e do preço praticado.</p></div>
   <section className="panel" style={{padding:20}}>
    <form onSubmit={saveMargin} className="margin-form">
     <label>Canal<select name="channel" required><option value="">Selecione…</option><option value="geral">Regra geral (todos)</option>{filters.channels.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
+    <label>Método de precificação<select name="pricingMethod" defaultValue="contribution_margin"><option value="contribution_margin">Margem de contribuição (ML/Shopee)</option><option value="markup_cost">Markup sobre custo (Loja física/Nuvemshop)</option></select></label>
     <label>Imposto %<input name="taxRate" type="number" step="0.01" min="0" placeholder="ex: 6"/></label>
-    <label>Margem mínima %<input name="marginMin" type="number" step="0.01" placeholder="ex: 10"/></label>
-    <label>Margem ideal %<input name="marginIdeal" type="number" step="0.01" placeholder="ex: 20"/></label>
+    <label>Margem mínima % <small>(parâmetro anterior)</small><input name="marginMin" type="number" step="0.01" placeholder="ex: 10"/></label>
+    <label>Margem ideal % <small>(parâmetro anterior, só para método margem de contribuição)</small><input name="marginIdeal" type="number" step="0.01" placeholder="ex: 15"/></label>
+    <label>Markup ideal % <small>(só para método markup sobre custo, ex: 50)</small><input name="markupIdeal" type="number" step="0.01" placeholder="ex: 50"/></label>
     {marginError&&<div className="form-error">{marginError}</div>}
     <button className="primary" disabled={marginBusy}>{marginBusy?"Salvando…":"Salvar"}</button>
    </form>
-   <div className="margin-list">{margins.length?margins.map(m=><div className="margin-row" key={m.channel}><span><strong>{m.channel==="geral"?"Regra geral":m.channel}</strong></span><span>Imposto {m.tax_rate}%</span><span>Mínima {m.margin_min}%</span><span>Ideal {m.margin_ideal}%</span><button className="secondary" onClick={()=>deleteMargin(m.channel)}>Remover</button></div>):<p className="import-note">Nenhum canal configurado ainda — o imposto ficará 0% até você adicionar.</p>}</div>
+   <div className="margin-list">{margins.length?margins.map(m=><div className="margin-row" key={m.channel}><span><strong>{m.channel==="geral"?"Regra geral":m.channel}</strong></span><span>{pricingMethodLabel[m.pricing_method]||m.pricing_method}</span><span>Imposto {m.tax_rate}%</span><span>Mínima {m.margin_min}%</span><span>{m.pricing_method==="markup_cost"?`Markup ideal ${m.markup_ideal??"—"}%`:`Ideal ${m.margin_ideal}%`}</span><button className="secondary" onClick={()=>deleteMargin(m.channel)}>Remover</button></div>):<p className="import-note">Nenhum canal configurado ainda — o imposto ficará 0% até você adicionar.</p>}</div>
   </section>
   <div className="cost-note"><strong>Entrega 2 — inteligência e automação financeira</strong><p>Diagnóstico automático, simulação de reajuste e fila de investigação com trilha auditável estão na aba &ldquo;Alertas e ações&rdquo;. Integração de leitura/anotação com o OpenClaw está preparada (contrato em docs/CONTRATO-OPENCLAW.md); nenhuma automação decide ou aplica reajuste comercial nesta etapa.</p></div>
  </>}

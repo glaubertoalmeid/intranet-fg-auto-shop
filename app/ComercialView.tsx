@@ -29,7 +29,7 @@ export default function ComercialView(){
    <button className="secondary" onClick={load}>Aplicar período</button>
   </section>
 
-  {loading?<div className="loading">Carregando…</div>:data?.empty?<div className="cmv-empty"><span>▥</span><strong>Ainda não há vendas sincronizadas</strong><p>Sincronize o CMV em Rentabilidade e CMV para alimentar o Comercial.</p></div>:<>
+  {loading?<div className="loading">Carregando…</div>:data?.empty?<div className="cmv-empty"><span>▥</span><strong>Ainda não há vendas sincronizadas</strong><p>Sincronize o CMV em Gestão de Rentabilidade para alimentar o Comercial.</p></div>:<>
    <section className="cmv-kpis comercial-kpis">
     <article className="panel"><span>FATURAMENTO</span><strong>{money(totals.revenue)}</strong></article>
     <article className="panel"><span>PEDIDOS</span><strong>{totals.orders}</strong></article>

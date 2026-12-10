@@ -11,7 +11,7 @@ antigo inseguro quando a RPC transacional ainda não está aplicada. Ver seçõe
 ## Escopo desta etapa
 
 Este contrato cobre **apenas** a fila operacional de investigação financeira (`cmv_occurrences`,
-aba "Alertas e ações" da Central de Rentabilidade e Repasse). Ele permite que um agente OpenClaw
+aba "Alertas e ações" de Gestão de Rentabilidade). Ele permite que um agente OpenClaw
 (Pantera, Senhor Barriga ou outro identificado pelo parâmetro `agent`):
 
 - **Leia** as ocorrências detectadas (diagnóstico, evidências, status, histórico).
@@ -91,7 +91,7 @@ Query params (opcionais, combináveis):
 | Param | Valores |
 |---|---|
 | `status` | `aberta` \| `em_investigacao` \| `aprovada` \| `rejeitada` \| `resolvida` — valor fora da lista recebe `400` |
-| `classification` | `negativa_confirmada` \| `negativa_provisoria` \| `abaixo_piso` \| `abaixo_ideal` \| `custo_ausente` \| `custo_estimado` \| `taxa_pendente` \| `inconsistencia_financeira` \| `recorrencia_sku_canal` — valor fora da lista recebe `400` |
+| `classification` | `negativa_confirmada` \| `negativa_provisoria` \| `abaixo_piso` \| `abaixo_ideal` \| `custo_ausente` \| `custo_estimado` \| `taxa_pendente` \| `inconsistencia_financeira` \| `recorrencia_sku_canal` \| `aumento_custo` (FIN-01 Gestão de Rentabilidade Rev01) — valor fora da lista recebe `400` |
 | `limit` | inteiro > 0, máx. 200; padrão 100 |
 | `offset` | inteiro >= 0; padrão 0 |
 

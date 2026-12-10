@@ -66,7 +66,7 @@ export async function GET(request:Request){
    const result=revenue-cost-commission-freight-other-tax,margin=revenue?result/revenue*100:0;
    fatos.push(`${channel}: margem média de ${margin.toFixed(1)}% em ${rows.length} venda(s) nos últimos 180 dias.`);
    if(cfg&&margin<num(cfg.margin_min))hipoteses.push(`${channel}: margem abaixo do mínimo configurado (${num(cfg.margin_min)}%) — revisar preço ou custos nesse canal.`);
-   else if(!cfg)faltam.push(`${channel}: sem margem mínima configurada pra comparar (Rentabilidade e CMV → % Margem de contribuição).`);
+   else if(!cfg)faltam.push(`${channel}: sem margem mínima configurada pra comparar (Gestão de Rentabilidade → % Margem de contribuição).`);
   }
 
   // Cancelamentos

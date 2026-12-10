@@ -8,7 +8,7 @@ import {isConfirmedLoss,isProvisionalLoss,isBelowFloor,isBelowIdeal,isCostAbsent
  *  persiste o resultado na fila operacional. */
 export type OccurrenceClassification=
  "negativa_confirmada"|"negativa_provisoria"|"abaixo_piso"|"abaixo_ideal"|
- "custo_ausente"|"custo_estimado"|"taxa_pendente"|"inconsistencia_financeira"|"recorrencia_sku_canal";
+ "custo_ausente"|"custo_estimado"|"taxa_pendente"|"inconsistencia_financeira"|"recorrencia_sku_canal"|"aumento_custo";
 
 export type OccurrenceSeverity="alta"|"media"|"baixa";
 export interface OccurrenceEvidence{label:string;value:string}
@@ -29,14 +29,14 @@ export interface OccurrenceCandidate{
  periodEnd:string;
 }
 
-export type IntelItem={sale_id:string;item_id:string;sku:string;product_name:string;channel:string;channel_order_ref:string;revenue:number;cost:number;commission:number;freight:number;discount:number;tax:number;netPayout:number;result:number;margin:number;marginStatus:MarginStatusValue;costConfidence:CostConfidence;feesPending:boolean};
+export type IntelItem={sale_id:string;item_id:string;product_id:string;sku:string;product_name:string;channel:string;channel_order_ref:string;revenue:number;cost:number;commission:number;freight:number;discount:number;tax:number;netPayout:number;result:number;margin:number;marginStatus:MarginStatusValue;costConfidence:CostConfidence;feesPending:boolean};
 
 const money=(v:number)=>`R$ ${v.toFixed(2).replace(".",",")}`;
 const pct=(v:number)=>`${v.toFixed(1).replace(".",",")}%`;
 
 const SEVERITY:Record<OccurrenceClassification,OccurrenceSeverity>={
  negativa_confirmada:"alta",abaixo_piso:"alta",inconsistencia_financeira:"alta",recorrencia_sku_canal:"alta",
- negativa_provisoria:"media",abaixo_ideal:"media",custo_ausente:"media",taxa_pendente:"media",
+ negativa_provisoria:"media",abaixo_ideal:"media",custo_ausente:"media",taxa_pendente:"media",aumento_custo:"media",
  custo_estimado:"baixa",
 };
 
@@ -114,6 +114,44 @@ function recurrenceOccurrences(items:IntelItem[],opts:{periodStart:string;period
  return out;
 }
 
-export function detectOccurrences(items:IntelItem[],opts:{periodStart:string;periodEnd:string;dataSource:string}):OccurrenceCandidate[]{
- return [...items.flatMap(i=>perItemOccurrences(i,opts)),...recurrenceOccurrences(items,opts)];
+/** FIN-01 Gestão de Rentabilidade Rev01 — "produtos com aumento de custo" (OS Seção 7).
+ *  Compara o custo ATUAL do produto (Supabase/Bling, hoje) com o custo médio registrado
+ *  nas vendas do período analisado — nunca o contrário, pra não confundir uma queda de
+ *  custo (sem risco) com um aumento (risco real de margem). Só considera aumento >10%
+ *  sobre uma base de custo CONFIRMADA (nunca estimada/ausente) no período — custo
+ *  estimado/ausente já tem ocorrência própria (custo_estimado/custo_ausente) e não deve
+ *  gerar um segundo alerta por uma comparação instável. */
+const COST_INCREASE_THRESHOLD=0.10;
+function costIncreaseOccurrences(items:IntelItem[],currentCostByProduct:Map<string,number>,opts:{periodStart:string;periodEnd:string;dataSource:string}):OccurrenceCandidate[]{
+ const groups=new Map<string,{sku:string;productName:string;channels:Set<string>;costSum:number;count:number}>();
+ for(const item of items){
+  if(!item.product_id||item.costConfidence!=="confirmado")continue;
+  const g=groups.get(item.product_id)||{sku:item.sku,productName:item.product_name,channels:new Set<string>(),costSum:0,count:0};
+  g.channels.add(item.channel);g.costSum+=item.cost;g.count++;
+  groups.set(item.product_id,g);
+ }
+ const out:OccurrenceCandidate[]=[];
+ for(const [productId,g] of groups){
+  const currentCost=currentCostByProduct.get(productId);
+  if(!currentCost||currentCost<=0)continue;
+  const avgSaleCost=g.costSum/g.count;
+  if(avgSaleCost<=0)continue;
+  const increasePct=(currentCost-avgSaleCost)/avgSaleCost*100;
+  if(increasePct<COST_INCREASE_THRESHOLD*100)continue;
+  const channel=[...g.channels][0]||"";
+  out.push({
+   dedupKey:`aumento_custo:${productId}`,
+   classification:"aumento_custo",severity:SEVERITY.aumento_custo,
+   sku:g.sku,productName:g.productName,channel,channelOrderRef:"",dataSource:opts.dataSource,
+   periodStart:opts.periodStart,periodEnd:opts.periodEnd,
+   diagnosis:`Custo atual (${money(currentCost)}) está ${increasePct.toFixed(1).replace(".",",")}% acima do custo médio registrado nas vendas do período (${money(avgSaleCost)}) — preços praticados com base no custo antigo podem já estar com margem menor do que o relatório mostra.`,
+   suggestedAction:"Conferir se o preço de venda já reflete o novo custo; recalcular o preço recomendado pela política em Inteligência Comercial → Preços e margens.",
+   evidence:[{label:"Custo atual",value:money(currentCost)},{label:"Custo médio no período",value:money(avgSaleCost)},{label:"Canal(is) no período",value:[...g.channels].join(", ")}],
+  });
+ }
+ return out;
+}
+
+export function detectOccurrences(items:IntelItem[],opts:{periodStart:string;periodEnd:string;dataSource:string},currentCostByProduct:Map<string,number>=new Map()):OccurrenceCandidate[]{
+ return [...items.flatMap(i=>perItemOccurrences(i,opts)),...recurrenceOccurrences(items,opts),...costIncreaseOccurrences(items,currentCostByProduct,opts)];
 }

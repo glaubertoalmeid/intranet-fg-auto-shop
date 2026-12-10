@@ -306,8 +306,8 @@
 .leads-webhook-body code{background:#f4f7fb;padding:2px 6px;border-radius:5px;font-size:11px}
 .leads-webhook-body ol{padding-left:18px}
 
-/* Central de Rentabilidade e Repasse (FG-CL-005, Entregas 1 e 1.1) — bloco próprio, não
-   reaproveitado de outro módulo. .page-full remove o teto de 1440px só pra esta tela
+/* Gestão de Rentabilidade (FG-CL-005, Entregas 1 e 1.1; renomeado na FIN-01 Rev01) — bloco
+   próprio, não reaproveitado de outro módulo. .page-full remove o teto de 1440px só pra esta tela
    (aplicado condicionalmente em Intranet.tsx); .rentab-area afrouxa o teto adicional de
    1250px que .cmv-area já impõe por cima disso. */
 .page.page-full{max-width:none}
@@ -352,6 +352,10 @@
 .rentab-kpi-icon{position:absolute;left:12px;top:14px;color:#8290a3}
 .rentab-kpi-tile.risk .rentab-kpi-icon{color:#c33}
 .rentab-kpi-tile.risk.disabled .rentab-kpi-icon{color:#8290a3}
+/* FIN-01 Gestão de Rentabilidade Rev01 — mesmo tom de risco, pra fora do grid de KPI da
+   Central de CMV (ex.: divergência de preço recomendado em Inteligência Comercial). */
+.cmv-kpis .panel.risk{border-color:#c33}
+.cmv-kpis .panel.risk strong{color:#c33}
 
 .rentab-sync-panel{padding:4px 0 16px}
 .rentab-source-list{display:flex;flex-direction:column;gap:2px;padding:10px 20px}

@@ -8,7 +8,7 @@ import {loadCmvItems,type CmvQueryFilters} from "../route";
 
 const isDate=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v);
 const VALID_STATUS=["aberta","em_investigacao","aprovada","rejeitada","resolvida"];
-const VALID_CLASSIFICATION=["negativa_confirmada","negativa_provisoria","abaixo_piso","abaixo_ideal","custo_ausente","custo_estimado","taxa_pendente","inconsistencia_financeira","recorrencia_sku_canal"];
+const VALID_CLASSIFICATION=["negativa_confirmada","negativa_provisoria","abaixo_piso","abaixo_ideal","custo_ausente","custo_estimado","taxa_pendente","inconsistencia_financeira","recorrencia_sku_canal","aumento_custo"];
 const MAX_NOTE_LEN=2000,MAX_PAGE_SIZE=200,DEFAULT_PAGE_SIZE=100;
 const RPC_UNAVAILABLE_MSG="Gravação concorrente-segura ainda não disponível nesta instância (migração transacional pendente de aplicação em produção — ver supabase/migrations/20261209160000_cmv_occurrences_concurrency_and_security.sql). Nenhuma alteração foi feita; tente novamente após a migração ser aplicada.";
 
@@ -49,7 +49,17 @@ export async function POST(request:Request){
   const now=new Date(),to=isDate(body.to||"")?body.to!:now.toISOString().slice(0,10),fallback=new Date(now.getTime()-31*86400000).toISOString().slice(0,10),from=isDate(body.from||"")?body.from!:fallback;
   const filters:CmvQueryFilters={from,to,channel:body.channel||"",brand:body.brand||"",category:body.category||"",seller:body.seller||"",product:body.product||"",orderRef:body.orderRef||""};
   const {items}=await loadCmvItems(filters);
-  const candidates=detectOccurrences(items,{periodStart:from,periodEnd:to,dataSource:"bling_cmv_sync"});
+  // FIN-01 Gestão de Rentabilidade Rev01 — custo ATUAL de cada produto do período, pra
+  // detecção de "aumento de custo" (compara contra o custo médio registrado nas vendas,
+  // dentro de lib/cmv-intelligence.ts). Uma única consulta em lote ao Supabase — nunca ao
+  // Bling — então não consome o orçamento de sub-requisições do Worker.
+  const productIds=[...new Set(items.map(i=>i.product_id).filter(Boolean))];
+  const currentCostByProduct=new Map<string,number>();
+  if(productIds.length){
+   const {data:currentCosts}=await getSupabase().from("products").select("bling_product_id,cost").in("bling_product_id",productIds);
+   for(const row of currentCosts||[])if(row.cost>0)currentCostByProduct.set(row.bling_product_id,Number(row.cost));
+  }
+  const candidates=detectOccurrences(items,{periodStart:from,periodEnd:to,dataSource:"bling_cmv_sync"},currentCostByProduct);
   if(!candidates.length){
    await logAudit({user:user.name,action:"cmv.occurrences_sync",target:`${from}..${to}`,detail:"0 ocorrência(s) detectada(s) no período"});
    return NextResponse.json({ok:true,created:0,updated:0,total:0});

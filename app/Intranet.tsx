@@ -26,7 +26,7 @@ const nav = [
   { id:"preco_ecommerce" as Section, icon:"⚙", label:"Configuração de preços" },
   { id:"anuncios" as Section, icon:"▤", label:"Catálogo de Anúncios" },
   { id:"cnpj" as Section, icon:"⌕", label:"Consulta de CNPJ" },
-  { id:"relatorios_cmv" as Section, icon:"▥", label:"Central de Rentabilidade e Repasse" },
+  { id:"relatorios_cmv" as Section, icon:"▥", label:"Gestão de Rentabilidade" },
   { id:"comercial" as Section, icon:"↗", label:"Comercial" },
   { id:"atendimentos" as Section, icon:"☍", label:"Atendimentos e Leads" },
   { id:"produtos" as Section, icon:"⬡", label:"Produtos e Estoque" },
@@ -124,7 +124,7 @@ export default function Intranet() {
   const can=(permission:string)=>auth.role==="master"||auth.permissions.includes(permission);
   const permittedNav=nav.filter(n=>can(n.id));
   const userName=auth.name;
-  const title = section==="painel"?"Visão geral":section==="calendario"?"Datas comemorativas e campanhas":section==="materiais"?"Materiais de fornecedores":section==="preco_ecommerce"?"Configuração de preços":section==="anuncios"?"Catálogo de Anúncios":section==="cnpj"?"Consulta de CNPJ":section==="relatorios_cmv"?"Central de Rentabilidade e Repasse":section==="comercial"?"Comercial":section==="atendimentos"?"Atendimentos e Leads":section==="produtos"?"Produtos e Estoque":section==="compras"?"Compras":section==="inteligencia_comercial"?"Inteligência Comercial":section==="usuarios"?"Usuários e acessos":"Tarefas e pendências";
+  const title = section==="painel"?"Visão geral":section==="calendario"?"Datas comemorativas e campanhas":section==="materiais"?"Materiais de fornecedores":section==="preco_ecommerce"?"Configuração de preços":section==="anuncios"?"Catálogo de Anúncios":section==="cnpj"?"Consulta de CNPJ":section==="relatorios_cmv"?"Gestão de Rentabilidade":section==="comercial"?"Comercial":section==="atendimentos"?"Atendimentos e Leads":section==="produtos"?"Produtos e Estoque":section==="compras"?"Compras":section==="inteligencia_comercial"?"Inteligência Comercial":section==="usuarios"?"Usuários e acessos":"Tarefas e pendências";
   return <div className={collapsed?"app-shell collapsed":"app-shell"}>
     <aside className={`${menuOpen?"sidebar open":"sidebar"}${collapsed?" collapsed":""}`}>
       <div className="brand"><img className="brand-logo" src="/logo-fg-auto-header.png" alt="FG Auto — Distribuidora Car Care"/><span className="brand-app-label">INTRANET</span></div>
@@ -236,7 +236,7 @@ function AuthScreen({setupRequired,onAuthenticated}:{setupRequired:boolean;onAut
 
 const permissionLabels:Record<string,string>={
   painel:"Painel inicial",calendario:"Datas e campanhas",tarefas:"Tarefas",
-  materiais:"Materiais e Drives",preco_ecommerce:"Configuração de preços",anuncios:"Catálogo de Anúncios",cnpj:"Consulta de CNPJ",relatorios_cmv:"Central de Rentabilidade e Repasse",comercial:"Comercial",atendimentos:"Atendimentos e Leads",produtos:"Produtos e Estoque",compras:"Compras",inteligencia_comercial:"Inteligência Comercial",operacional:"Loja, marketplaces, Bling e WhatsApp",
+  materiais:"Materiais e Drives",preco_ecommerce:"Configuração de preços",anuncios:"Catálogo de Anúncios",cnpj:"Consulta de CNPJ",relatorios_cmv:"Gestão de Rentabilidade",comercial:"Comercial",atendimentos:"Atendimentos e Leads",produtos:"Produtos e Estoque",compras:"Compras",inteligencia_comercial:"Inteligência Comercial",operacional:"Loja, marketplaces, Bling e WhatsApp",
   bancos:"Contas bancárias"
 };
 

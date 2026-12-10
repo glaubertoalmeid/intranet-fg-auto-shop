@@ -376,6 +376,33 @@ test("detectOccurrences: dedupKey por pedido é estável (mesmo sale_id+item_id+
  assert.equal(first.dedupKey,second.dedupKey);
 });
 
+// --- FIN-01 Gestão de Rentabilidade Rev01: "aumento de custo" (lib/cmv-intelligence.ts) ---
+test("detectOccurrences: custo atual >10% acima do custo médio das vendas do período gera 'aumento_custo'",()=>{
+ const item=baseIntelItem({product_id:"P1",cost:50,costConfidence:"confirmado"});
+ const out=detectOccurrences([item],opts,new Map([["P1",60]])); // 60 vs 50 = +20%
+ assert.ok(out.some(o=>o.classification==="aumento_custo"));
+});
+test("detectOccurrences: aumento de custo dentro do limiar de 10% NÃO gera ocorrência",()=>{
+ const item=baseIntelItem({product_id:"P1",cost:50,costConfidence:"confirmado"});
+ const out=detectOccurrences([item],opts,new Map([["P1",54]])); // +8%
+ assert.ok(!out.some(o=>o.classification==="aumento_custo"));
+});
+test("detectOccurrences: QUEDA de custo nunca gera 'aumento_custo' (nunca invertida a comparação)",()=>{
+ const item=baseIntelItem({product_id:"P1",cost:50,costConfidence:"confirmado"});
+ const out=detectOccurrences([item],opts,new Map([["P1",30]]));
+ assert.ok(!out.some(o=>o.classification==="aumento_custo"));
+});
+test("detectOccurrences: sem custo atual conhecido pro produto, nunca gera 'aumento_custo' (nunca assume base de comparação)",()=>{
+ const item=baseIntelItem({product_id:"P1",cost:50,costConfidence:"confirmado"});
+ const out=detectOccurrences([item],opts,new Map());
+ assert.ok(!out.some(o=>o.classification==="aumento_custo"));
+});
+test("detectOccurrences: custo ESTIMADO/AUSENTE no período nunca entra na base de comparação de 'aumento_custo' (já tem ocorrência própria, instável pra comparar)",()=>{
+ const item=baseIntelItem({product_id:"P1",cost:50,costConfidence:"estimado"});
+ const out=detectOccurrences([item],opts,new Map([["P1",1000]]));
+ assert.ok(!out.some(o=>o.classification==="aumento_custo"));
+});
+
 test("isDuplicateOpenClawNote: mesma nota, mesmo agente, repetida logo em seguida é duplicada",()=>{
  const history=[{at:"2026-12-09T10:00:00.000Z",event:"nota_openclaw",by:"openclaw:pantera",note:"custo ausente confirmado"}];
  assert.equal(isDuplicateOpenClawNote(history,"pantera","custo ausente confirmado"),true);
