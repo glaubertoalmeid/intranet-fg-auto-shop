@@ -24,7 +24,7 @@ export default function ReturnsCenterOptionA() {
  const [detail, setDetail] = useState<ReturnCase | null>(null);
 
  const cases = PREVIEW_CASES, coverage = PREVIEW_COVERAGE;
- const now = Date.now();
+ const now = Date.now(); // eslint-disable-line react-hooks/purity
 
  const filtered = useMemo(() => cases.filter(c => {
   if (platformFilter !== "todos" && c.platform !== platformFilter) return false;

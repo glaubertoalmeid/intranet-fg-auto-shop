@@ -185,7 +185,7 @@ export default function ReturnsCenterView(){
   setRequestErrors(errors);
   setLoading(false);
  }
- useEffect(()=>{load()},[periodDays,simulated]); // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{load()},[periodDays,simulated]); // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/set-state-in-effect
 
  function toggleSimulated(){
   requestSeqRef.current.invalidate(); // invalida qualquer busca real ainda em andamento desta troca em diante
@@ -214,7 +214,7 @@ export default function ReturnsCenterView(){
   return ()=>document.removeEventListener("keydown",onKeyDown);
  },[]);
 
- const now=Date.now();
+ const now=Date.now(); // eslint-disable-line react-hooks/purity -- precisa ser o relógio real a cada render, pra vencido/próximo não congelar se a aba ficar aberta
  // Regras de prazo/urgência e os 4 estados de conciliação financeira moram em
  // lib/returns-client.ts (testadas em tests/returns-client.test.mjs) — ver o comentário lá sobre
  // por que um prazo vencido de caso encerrado, ou cuja ação é de terceiros, não conta como
@@ -349,7 +349,7 @@ export default function ReturnsCenterView(){
   </section>
 
   <nav className="returns-v2-tabs" role="tablist" aria-label="Filtrar por status">
-   {TABS.map(([t,label])=><button key={t} type="button" role="tab" className={t===tab?"returns-v2-tab active":"returns-v2-tab"} aria-pressed={t===tab} aria-selected={t===tab} onClick={()=>setTab(t)}>{label} <b>{baseFiltered.filter(c=>matchTab(c,t)).length}</b></button>)}
+   {TABS.map(([t,label])=><button key={t} type="button" role="tab" className={t===tab?"returns-v2-tab active":"returns-v2-tab"} aria-selected={t===tab} onClick={()=>setTab(t)}>{label} <b>{baseFiltered.filter(c=>matchTab(c,t)).length}</b></button>)}
   </nav>
 
   <section className={detail?"returns-v2-operation":"returns-v2-operation no-detail"}>
@@ -371,7 +371,7 @@ export default function ReturnsCenterView(){
        <span className="returns-v2-arrow" aria-hidden="true"><Icon name="chevron" size={16}/></span>
       </button>;
      })
-     :allComplete?<div className="cmv-empty"><span><Icon name="return" size={28}/></span><strong>Nenhuma devolução encontrada com cobertura confirmada</strong><p>A consulta foi concluída no recorte atual, para {platformFilter==="todos"?"todas as plataformas selecionadas":"a plataforma selecionada"}, e não retornou casos — isto é diferente de "consulta indisponível" ou "cobertura incompleta".</p></div>
+     :allComplete?<div className="cmv-empty"><span><Icon name="return" size={28}/></span><strong>Nenhuma devolução encontrada com cobertura confirmada</strong><p>A consulta foi concluída no recorte atual, para {platformFilter==="todos"?"todas as plataformas selecionadas":"a plataforma selecionada"}, e não retornou casos — isto é diferente de &quot;consulta indisponível&quot; ou &quot;cobertura incompleta&quot;.</p></div>
      :allUnavailable?<div className="cmv-empty"><span><Icon name="alert" size={28}/></span><strong>Integração indisponível</strong><p>Nenhum dos conectores relevantes retornou cobertura confirmada. Conecte as contas em Comercial → marketplaces antes de confiar neste painel.</p></div>
      :anyIncomplete?<div className="cmv-empty"><span><Icon name="alert" size={28}/></span><strong>Cobertura incompleta — não é possível confirmar ausência de devoluções</strong><p>Pelo menos uma plataforma selecionada está com cobertura parcial ou indisponível (ver detalhes de cobertura acima). Zero casos aqui NÃO significa zero devoluções reais — só que a consulta não terminou ou falhou parcialmente.</p></div>
      :<div className="cmv-empty"><span><Icon name="alert" size={28}/></span><strong>Erro de consulta</strong><p>Não foi possível confirmar se há devoluções — ver mensagens de erro acima.</p></div>}

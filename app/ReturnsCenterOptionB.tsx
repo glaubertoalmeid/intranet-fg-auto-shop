@@ -39,7 +39,7 @@ export default function ReturnsCenterOptionB() {
  const [status, setStatus] = useState("");
  const [detail, setDetail] = useState<ReturnCase | null>(null);
  const cases = PREVIEW_CASES, coverage = PREVIEW_COVERAGE;
- const now = Date.now();
+ const now = Date.now(); // eslint-disable-line react-hooks/purity
 
  const filtered = useMemo(() => cases.filter(c => {
   if ((quick === "mercado_livre" || quick === "shopee") && c.platform !== quick) return false;
