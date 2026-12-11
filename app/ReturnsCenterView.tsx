@@ -25,7 +25,7 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import type {ReturnCase} from "../lib/returns-mapping";
 import type {Coverage,ConnectorResult} from "../lib/returns-client";
-import {MAX_PAGES_PER_PLATFORM,mergeMlPages,mergeShopeePages,nextMlPage,nextShopeePage,synthesizeUnavailableCoverage,isCaseOpen,isOverdueForSeller,isDueSoonForSeller,isUrgentForSeller as isUrgentForSellerLib,financialState,financialLabel,financialTone,createRequestSequencer} from "../lib/returns-client";
+import {MAX_PAGES_PER_PLATFORM,mergeMlPages,mergeShopeePages,nextMlPage,nextShopeePage,synthesizeUnavailableCoverage,isCaseOpen,isOverdueForSeller,isDueSoonForSeller,isUrgentForSeller as isUrgentForSellerLib,financialState,financialLabel,financialTone,financialBreakdown,primaryDeadline,statusDisplay,createRequestSequencer} from "../lib/returns-client";
 import {Icon} from "../lib/icons";
 
 const moneyFmt=(v:number,currency:string)=>new Intl.NumberFormat("pt-BR",{style:"currency",currency}).format(v);
@@ -38,6 +38,13 @@ const moneyDisplay=(amount:string|null,currency:string|null):string=>{
  return moneyFmt(n,currency);
 };
 const fmtDate=(iso:string|null)=>iso?new Date(iso).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}):"—";
+// CORREÇÃO (pós-homologação FG-PT-004, P1 "Financeiro") — formata os 3 buckets de
+// financialBreakdown (total/active/confirmed) com a mesma regra de moeda já usada no KPI antigo.
+const fmtTotals=(totals:Record<string,number>):string=>{
+ const entries=Object.entries(totals);
+ if(!entries.length)return moneyFmt(0,"BRL");
+ return entries.map(([cur,v])=>cur==="__sem_moeda__"?`${v.toLocaleString("pt-BR",{minimumFractionDigits:2})} (sem moeda)`:moneyFmt(v,cur)).join(" + ");
+};
 const DAY=86400000;
 
 // Fixtures de desenvolvimento — NUNCA reais, ids claramente fictícios, só pra testar a
@@ -252,21 +259,30 @@ export default function ReturnsCenterView(){
 
  const kpis=useMemo(()=>{
   const physicalUnconfirmed=baseFiltered.filter(c=>c.physical_receipt.status!=="confirmed").length;
+  // CORREÇÃO (pós-homologação FG-PT-004, P1 "Regras operacionais") — "recebimento físico não
+  // confirmado" misturava "desconhecido" (nenhum sinal, a FG Auto Shop não tem hoje mecanismo de
+  // confirmação — ver lib/returns-mapping.ts) com "pendente de confirmação"/"em disputa" (que
+  // pressupõem algum sinal já observado) num único número. Separados abaixo para a legenda.
+  const physicalUnknown=baseFiltered.filter(c=>c.physical_receipt.status==="unknown").length;
+  const physicalPendingOrDisputed=baseFiltered.filter(c=>c.physical_receipt.status==="pending_confirmation"||c.physical_receipt.status==="disputed").length;
   const overdue=baseFiltered.filter(isOverdue).length;
   const dueSoon=baseFiltered.filter(isDueSoon).length;
   const urgent=baseFiltered.filter(isUrgentForSeller).length;
   const deadlineUnknown=baseFiltered.filter(c=>c.deadlines.length===0).length;
   const logisticsUnknown=baseFiltered.filter(c=>!c.logistics_status).length;
   const open=baseFiltered.filter(isCaseOpen).length;
-  const toReconcile=baseFiltered.filter(c=>{const s=financialState(c);return s==="pendente"||s==="desconhecido"}).length;
-  const byCurrency=new Map<string,number>();
-  for(const c of baseFiltered){
-   const amount=Number(c.financial.refund_amount);
-   if(!amount)continue;
-   const currency=c.financial.currency||"__sem_moeda__";
-   byCurrency.set(currency,(byCurrency.get(currency)||0)+amount);
-  }
-  return {total:baseFiltered.length,open,physicalUnconfirmed,overdue,dueSoon,urgent,deadlineUnknown,logisticsUnknown,toReconcile,byCurrency};
+  // CORREÇÃO (pós-homologação FG-PT-004, P1 "Regras operacionais") — "a conciliar" combinava
+  // "pendente" (reconciled===false, confirmado como ainda não conciliado) com "desconhecido"
+  // (reconciled===null, não sabemos o status) num único número. Mantido como soma pra manter o
+  // indicador de atenção, mas agora com os dois componentes também expostos separadamente.
+  const toReconcilePendente=baseFiltered.filter(c=>financialState(c)==="pendente").length;
+  const toReconcileDesconhecido=baseFiltered.filter(c=>financialState(c)==="desconhecido").length;
+  const toReconcile=toReconcilePendente+toReconcileDesconhecido;
+  // CORREÇÃO (pós-homologação FG-PT-004, P1 "Financeiro") — ver financialBreakdown: separa soma
+  // nominal total (inclui encerrados/cancelados), nominal de casos ativos e confirmado/conciliado,
+  // em vez do único "valor envolvido" anterior que misturava os três.
+  const financials=financialBreakdown(baseFiltered);
+  return {total:baseFiltered.length,open,physicalUnconfirmed,physicalUnknown,physicalPendingOrDisputed,overdue,dueSoon,urgent,deadlineUnknown,logisticsUnknown,toReconcile,toReconcilePendente,toReconcileDesconhecido,financials};
  },[baseFiltered,now]); // eslint-disable-line react-hooks/exhaustive-deps
 
  const coverageTone=allComplete?"good":allUnavailable?"bad":anyIncomplete?"warn":"";
@@ -306,9 +322,15 @@ export default function ReturnsCenterView(){
    <article className="returns-v2-kpi warn"><Icon name="clock"/><div><strong>{dash(kpis.dueSoon)}</strong><small>próx. 3 dias</small></div></article>
    <article className="returns-v2-kpi"><Icon name="box"/><div><strong>{dash(kpis.physicalUnconfirmed)}</strong><small>físico não confirmado</small></div></article>
    <article className="returns-v2-kpi"><Icon name="return"/><div><strong>{dash(kpis.toReconcile)}</strong><small>a conciliar</small></div></article>
-   <article className="returns-v2-kpi money"><Icon name="money"/><div><strong>{hasAnyData?(kpis.byCurrency.size?Array.from(kpis.byCurrency.entries()).map(([cur,v])=>cur==="__sem_moeda__"?`${v.toLocaleString("pt-BR",{minimumFractionDigits:2})} (sem moeda)`:moneyFmt(v,cur)).join(" + "):moneyFmt(0,"BRL")):"—"}</strong><small>valor envolvido</small></div></article>
+   <article className="returns-v2-kpi money"><Icon name="money"/><div><strong>{hasAnyData?fmtTotals(kpis.financials.active):"—"}</strong><small>valor nominal — casos ativos</small></div></article>
   </section>
   <p className="returns-v2-kpi-footnote">Prazo desconhecido: <strong>{dash(kpis.deadlineUnknown)}</strong> · Logística desconhecida: <strong>{dash(kpis.logisticsUnknown)}</strong></p>
+  {/* CORREÇÃO (pós-homologação FG-PT-004) — nenhum destes três números deve ser lido como
+      prejuízo, débito ou crédito confirmado: são leituras distintas (nominal total inclui casos
+      já encerrados/cancelados; conciliado é o único efetivamente comprovado). */}
+  <p className="returns-v2-kpi-footnote">Valor nominal total (incl. encerrados/cancelados): <strong>{hasAnyData?fmtTotals(kpis.financials.total):"—"}</strong> · Confirmado (conciliado): <strong>{hasAnyData?fmtTotals(kpis.financials.confirmed):"—"}</strong></p>
+  <p className="returns-v2-kpi-footnote">A conciliar — pendente: <strong>{dash(kpis.toReconcilePendente)}</strong> · desconhecido: <strong>{dash(kpis.toReconcileDesconhecido)}</strong></p>
+  <p className="returns-v2-kpi-footnote">Recebimento físico — desconhecido: <strong>{dash(kpis.physicalUnknown)}</strong> · pendente/disputa: <strong>{dash(kpis.physicalPendingOrDisputed)}</strong></p>
 
   <section className="returns-v2-filters">
    <select value={platformFilter} onChange={e=>setPlatformFilter(e.target.value as typeof platformFilter)} aria-label="Marketplace"><option value="todos">Todos os marketplaces</option><option value="mercado_livre">Mercado Livre</option><option value="shopee">Shopee</option></select>
@@ -357,14 +379,22 @@ export default function ReturnsCenterView(){
     <div className="returns-v2-columns"><span>Pedido / devolução</span><span>Status</span><span>Prazo</span><span>Valor</span><span>Situação financeira</span><span/></div>
     {loading?<div className="loading">Carregando…</div>
      :filtered.length?filtered.map(c=>{
-      const nextDeadlineObj=c.deadlines.slice().sort((a,b)=>a.at.localeCompare(b.at))[0]||null;
-      const overdue=nextDeadlineObj&&new Date(nextDeadlineObj.at).getTime()<now;
-      const soon=!overdue&&nextDeadlineObj&&isDueSoon(c);
+      // CORREÇÃO (pós-homologação FG-PT-004, P1 "Regras operacionais") — antes, "vencido"/"vence
+      // em breve" aqui era calculado localmente a partir só da data mais próxima entre QUALQUER
+      // prazo (qualquer ator, caso aberto ou encerrado), divergindo da regra usada pelo
+      // painel/abas (isOverdueForSeller/isDueSoonForSeller, que exigem caso ABERTO e ator=
+      // vendedor). Isso fazia casos CANCELLED com um prazo histórico vencido aparecerem "Vencido"
+      // na lista mesmo não contando no KPI. Agora usa exatamente a mesma regra do painel, e
+      // primaryDeadline() prioriza a obrigação do vendedor sobre a de terceiros ao escolher qual
+      // prazo mostrar (ver lib/returns-client.ts).
+      const nextDeadlineObj=primaryDeadline(c);
+      const overdue=isOverdue(c);
+      const soon=!overdue&&isDueSoon(c);
       const primaryId=c.order_ids[0]||c.return_id;
       const secondaryId=c.order_ids[0]?c.return_id:null;
       return <button className={overdue?"returns-v2-row overdue":"returns-v2-row"} key={c.case_key} onClick={()=>setDetail(c)} aria-pressed={detail?.case_key===c.case_key}>
        <span className="returns-v2-order"><span className={`market-badge ${c.platform==="shopee"?"shopee":"ml"}`}>{c.platform==="shopee"?"S":"ML"}</span><span><strong>{primaryId}</strong>{secondaryId&&<small>{secondaryId}</small>}</span></span>
-       <span className="returns-v2-status"><span className="status-badge">{c.provider_status||"—"}</span></span>
+       <span className="returns-v2-status"><span className="status-badge">{statusDisplay(c)}</span></span>
        <span className={overdue?"returns-v2-date overdue":soon?"returns-v2-date soon":"returns-v2-date"}>{nextDeadlineObj?fmtDate(nextDeadlineObj.at):"Prazo desconhecido"}{nextDeadlineObj&&<small>{overdue?"Vencido":soon?"Vence em até 3 dias":""} · ação do {actorLabel[nextDeadlineObj.actor]}</small>}</span>
        <span className="returns-v2-value">{moneyDisplay(c.financial.refund_amount,c.financial.currency)}</span>
        <span className="returns-v2-financial"><span className={`returns-v2-pill ${financialTone(c)}`}>{financialLabel(c)}</span></span>
@@ -381,7 +411,7 @@ export default function ReturnsCenterView(){
    {detail&&<aside className="returns-v2-detail panel" aria-label="Detalhes da devolução">
     <div className="returns-v2-detail-head"><span><Icon name="box"/>Detalhes da devolução</span><button onClick={()=>setDetail(null)} aria-label="Fechar detalhes"><Icon name="close" size={16}/></button></div>
     <div className="returns-v2-detail-body">
-     <div className="returns-v2-detail-order"><span className={`market-badge ${detail.platform==="shopee"?"shopee":"ml"}`}>{detail.platform==="shopee"?"S":"ML"}</span><div><h2>{detail.order_ids[0]||detail.return_id}</h2><small>{detail.return_id}</small></div><span className="status-badge">{detail.provider_status||"—"}</span></div>
+     <div className="returns-v2-detail-order"><span className={`market-badge ${detail.platform==="shopee"?"shopee":"ml"}`}>{detail.platform==="shopee"?"S":"ML"}</span><div><h2>{detail.order_ids[0]||detail.return_id}</h2><small>{detail.return_id}</small></div><span className="status-badge">{statusDisplay(detail)}</span></div>
      <dl className="returns-v2-facts">
       <div><dt>Marketplace</dt><dd>{detail.platform==="shopee"?"Shopee":"Mercado Livre"}</dd></div>
       <div><dt>Pacote/rastreio</dt><dd>{detail.parcel_ids.join(", ")||"—"}</dd></div>

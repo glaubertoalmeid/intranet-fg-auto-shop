@@ -115,6 +115,24 @@ export function isUrgentForSeller(c:ReturnCase,now:number):boolean{
  return isOverdueForSeller(c,now)||isDueSoonForSeller(c,now);
 }
 
+/** Prazo "principal" pra exibir numa única coluna/linha (correção pós-homologação FG-PT-004,
+ *  P1 "Regras operacionais" — precedência de prazos por ator): entre os prazos conhecidos do
+ *  caso, prioriza a obrigação do VENDEDOR sobre a de terceiros (comprador/transportadora/
+ *  marketplace) — a data cronologicamente mais próxima entre QUALQUER ator pode ser irrelevante
+ *  pro que o vendedor precisa fazer, e mostrá-la como "o" prazo confundia a leitura. Sem prazo do
+ *  vendedor, cai pro mais próximo de qualquer ator (ainda informativo, só não é tratado como
+ *  pendência — ver isOverdueForSeller/isDueSoonForSeller, que já restringem a ator=seller e caso
+ *  aberto independente do que esta função devolve). Não depende de `stage`/estágio do claim do
+ *  Mercado Livre: a documentação oficial sobre se `available_actions` pode conter entradas de um
+ *  estágio anterior não pôde ser confirmada nesta revisão (página bloqueada para consulta) — ver
+ *  limitação registrada no relatório de entrega. Até essa confirmação, todo due_date informado
+ *  pelo provedor é tratado como vigente, nunca descartado por suposição. */
+export function primaryDeadline(c:ReturnCase):ReturnCase["deadlines"][number]|null{
+ const sorted=c.deadlines.slice().sort((a,b)=>a.at.localeCompare(b.at));
+ const sellerDeadlines=sorted.filter(d=>d.actor==="seller");
+ return sellerDeadlines[0]||sorted[0]||null;
+}
+
 /** Os 4 estados reais de conciliação financeira, derivados do que o conector de fato entrega
  *  (revisão ChatGPT Work, V2.2 item técnico 2). `reconciled:boolean|null` não pode ser tratado
  *  como "true = conciliado, qualquer outra coisa = pendência": um caso sem nenhum valor
@@ -143,6 +161,49 @@ export function financialTone(c:ReturnCase):string{
  if(c.financial.seller_compensation==="PENDING_REQUEST")return "pending";
  if(state==="pendente"||state==="desconhecido")return "pending";
  return "";
+}
+
+export type CurrencyTotals=Record<string,number>;
+/** Separa 3 somas nominais distintas (correção pós-homologação FG-PT-004, P1 "Financeiro" — a
+ *  entrega anterior somava TODOS os casos com valor num único número "valor envolvido",
+ *  misturando casos encerrados/cancelados com ativos e sem distinguir o que já foi efetivamente
+ *  conciliado): `total` = todo caso com valor nominal, inclusive encerrado/cancelado; `active` =
+ *  só casos ainda ABERTOS (a leitura mais próxima de "exposição atual"); `confirmed` = só os
+ *  casos com financialState()==="conciliado" (movimento financeiro efetivamente comprovado).
+ *  Nunca tratar `total` como prejuízo/débito/crédito confirmado — é só a soma nominal de tudo que
+ *  tem valor registrado, encerrado ou não. */
+export function financialBreakdown(cases:ReturnCase[]):{total:CurrencyTotals;active:CurrencyTotals;confirmed:CurrencyTotals}{
+ const total:CurrencyTotals={},active:CurrencyTotals={},confirmed:CurrencyTotals={};
+ const add=(bucket:CurrencyTotals,currency:string,amount:number)=>{bucket[currency]=(bucket[currency]||0)+amount};
+ for(const c of cases){
+  const amount=Number(c.financial.refund_amount);
+  if(!amount)continue;
+  const currency=c.financial.currency||"__sem_moeda__";
+  add(total,currency,amount);
+  if(isCaseOpen(c))add(active,currency,amount);
+  if(financialState(c)==="conciliado")add(confirmed,currency,amount);
+ }
+ return {total,active,confirmed};
+}
+
+// Traduções pra português (correção pós-homologação FG-PT-004, P2 "Apresentação") restritas aos
+// valores já confirmados contra documentação oficial NESTE código (ver isCaseOpen acima: ML
+// "opened"/"closed" é documentado como binário; Shopee CANCELLED/CLOSED/REJECTED são os 3
+// terminais confirmados na doc). Os demais status brutos da Shopee (ex.: PROCESSING, ACCEPTED,
+// REQUESTED, JUDGING) não puderam ser confirmados contra o enum oficial completo nesta revisão —
+// a página de documentação ficou bloqueada para consulta automatizada na sessão desta entrega
+// (ver limitação registrada no relatório). Em vez de adivinhar uma tradução, esses ficam sem
+// tradução — nunca inventada — mostrando só o código original.
+const ML_STATUS_LABEL_PT:Record<string,string>={opened:"Aberta",closed:"Encerrada"};
+const SHOPEE_STATUS_LABEL_PT:Record<string,string>={CANCELLED:"Cancelada",CLOSED:"Encerrada",REJECTED:"Rejeitada"};
+/** Status pra exibição: traduz pra português quando a tradução está confirmada (ver tabelas
+ *  acima), sempre preservando o código original entre parênteses — nunca substitui, nunca
+ *  inventa tradução pro que não está confirmado. */
+export function statusDisplay(c:ReturnCase):string{
+ if(!c.provider_status)return "—";
+ const table=c.platform==="mercado_livre"?ML_STATUS_LABEL_PT:SHOPEE_STATUS_LABEL_PT;
+ const pt=table[c.provider_status];
+ return pt?`${pt} (${c.provider_status})`:c.provider_status;
 }
 
 /** Guarda de concorrência genérica (revisão ChatGPT Work, V2.2 item técnico 4): "Atualizar
