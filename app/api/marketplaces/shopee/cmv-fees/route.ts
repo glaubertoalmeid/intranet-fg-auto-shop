@@ -85,8 +85,15 @@ export async function POST(request:Request){
   const body=await request.json().catch(()=>({})) as {from?:string;to?:string;force?:boolean};
   const now=new Date(),to=isDate(body.to||"")?body.to!:now.toISOString().slice(0,10),fallback=new Date(now.getTime()-31*86400000).toISOString().slice(0,10),from=isDate(body.from||"")?body.from!:fallback;
 
-  const result=await syncShopeeFees(from,to,Boolean(body.force));
-  await logAudit({user:user.name,action:"cmv.shopee_fees_sync",target:`${from}..${to}`,detail:`${result.updated} pedido(s) atualizados${result.cancelled?` · ${result.cancelled} cancelado(s) na Shopee (excluído do relatório)`:""}${result.remaining>0?` · ${result.remaining} restando`:""}${result.failed.length?` · falhou: ${result.failed.map(f=>`${f.orderSn} (${f.error})`).join(", ")}`:""}`});
-  return NextResponse.json({ok:true,...result});
+  try{
+   const result=await syncShopeeFees(from,to,Boolean(body.force));
+   const coverage=result.truncated?"[cobertura:parcial]":"[cobertura:completa]";
+   await logAudit({user:user.name,action:"cmv.shopee_fees_sync",target:`${from}..${to}`,detail:`${result.updated} pedido(s) atualizados${result.cancelled?` · ${result.cancelled} cancelado(s) na Shopee (excluído do relatório)`:""}${result.remaining>0?` · ${result.remaining} restando`:""}${result.failed.length?` · falhou: ${result.failed.map(f=>`${f.orderSn} (${f.error})`).join(", ")}`:""} ${coverage}`});
+   return NextResponse.json({ok:true,...result});
+  }catch(error){
+   const message=error instanceof Error?error.message:"Não foi possível sincronizar as taxas da Shopee.";
+   await logAudit({user:user.name,action:"cmv.sync_error",target:"shopee",detail:message});
+   return NextResponse.json({error:message},{status:500});
+  }
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível sincronizar as taxas da Shopee."},{status:500})}
 }

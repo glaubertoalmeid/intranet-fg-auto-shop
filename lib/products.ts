@@ -1,31 +1,8 @@
 import {blingApi} from "./bling";
 import {fetchAllRows,getSupabase} from "./supabase";
+import {mapProduct,record,type AnyRecord} from "./bling-product-mapper";
 
-type AnyRecord=Record<string,unknown>;
-const record=(v:unknown):AnyRecord=>v&&typeof v==="object"&&!Array.isArray(v)?v as AnyRecord:{};
 const list=(v:unknown)=>Array.isArray(v)?v:[];
-const num=(v:unknown)=>Number(v)||0;
-const text=(v:unknown)=>String(v??"").trim();
-// marca/categoria do Bling às vezes vêm como string direto, às vezes como {descricao}.
-// Nunca cair pro objeto cru — text(objeto) vira o literal "[object Object]" no banco.
-const label=(v:unknown)=>typeof v==="string"?v.trim():text(record(v).descricao);
-
-const mapProduct=(p:AnyRecord)=>({
- bling_product_id:text(p.id),
- sku:text(p.codigo),
- gtin:text(p.gtin||p.gtinEmbalagem),
- name:text(p.nome),
- brand:label(p.marca),
- category:label(p.categoria),
- supplier:text(record(p.fornecedor).nome),
- cost:num(p.precoCusto||record(p.fornecedor).precoCusto),
- sale_price:num(p.preco),
- weight:num(p.pesoBruto||p.pesoLiquido),
- width:num(p.largura),height:num(p.altura),length:num(p.profundidade||p.comprimento),
- stock_physical:num(record(p.estoque).saldoVirtualTotal||record(p.estoque).saldoFisicoTotal),
- status:text(p.situacao)==="I"?"inativo":"ativo",
- format:text(p.formato),
-});
 
 // O Workers tem um teto de sub-requisições por execução (50 no plano gratuito da
 // Cloudflare) — cada chamada ao Bling ou ao Supabase conta. Cada página gasta 2 (lista +

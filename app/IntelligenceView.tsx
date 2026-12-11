@@ -5,11 +5,12 @@ type Product={id:number;bling_product_id:string;sku:string;name:string;brand:str
 type StatusResp={generatedAt:string;lastSync:Record<string,{at:string;detail:string}|null>;warnings:Record<string,number|string[]>;totals:{activeSalesInPeriod:number;activeProducts:number}};
 type Opportunity={type:string;productId:string;sku:string;name:string;evidence:string;cost:number;stock:number;potential:"alto"|"médio"|"baixo";effort:"baixo"|"médio"|"alto";isFact:boolean};
 type Diagnostic={productId:string;productName:string;sku:string;fatos:string[];hipoteses:string[];faltam:string[]};
-type Pricing={productId:string;productName:string;channel:string;inputs:Record<string,number>;priceMin:number|null;priceIdeal:number|null;currentChannelPrice:number|null;blingDefaultPrice:number;complete:boolean;incomplete:string[]};
+type Pricing={productId:string;productName:string;channel:string;inputs:Record<string,number>;pricingMethod:"contribution_margin"|"markup_cost";markupIdealPct:number|null;priceMin:number|null;priceIdeal:number|null;priceRecommended:number|null;currentChannelPrice:number|null;blingDefaultPrice:number;markupEfetivo:number|null;contributionMarginProjetada:number|null;contributionMarginRealizada:number|null;realizedSalesCount:number;divergenciaPrecoPraticado:number|null;abaixoDaPolitica:boolean|null;complete:boolean;incomplete:string[]};
 type CompetitorListing={id:number;competitor_name:string;marketplace:string;title:string;price:number|null;shipping_cost:number|null;shipping_days:number|null;rating:number|null;source_url:string;captured_at:string};
 type ActionItem={id:number;title:string;problem:string;evidence:string;action:string;indicator:string;priority:string;status:string;responsible:string;created_at:string};
 
 const money=(v:number|null)=>v===null?"—":new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(v);
+const pct=(v:number|null)=>v===null?"—":`${v.toFixed(1).replace(".",",")}%`;
 const opportunityLabel:Record<string,string>={cotacao_fornecedor:"Zerado que vende",oferta_parado:"Parado com estoque",lacuna_canal:"Possível lacuna de anúncio",kit_pronto:"Kit pronto",kit_bloqueado:"Kit bloqueado"};
 
 const TABS=[
@@ -207,16 +208,22 @@ function PrecosMargens(){
   setPricing(r.ok?await r.json():null);setBusy(false);
  }
  return <section className="panel intel-panel">
-  <div className="table-head"><strong>Preço mínimo e ideal</strong><span> · comissão/frete = média real observada no canal (90 dias)</span></div>
+  <div className="table-head"><strong>Preços e margens</strong><span> · preço recomendado pela política comercial × preço estimado por taxas históricas × preço praticado</span></div>
   <div className="intel-body">
    <ProductPicker products={products} value={productId} onChange={id=>{setProductId(id);calc(id,channel)}}/>
-   <select value={channel} onChange={e=>{setChannel(e.target.value);calc(productId,e.target.value)}}><option>Mercado Livre</option><option>Shopee - Via APP Bling 14/04/2025 12:49:59</option><option>Loja PDV</option></select>
+   <select value={channel} onChange={e=>{setChannel(e.target.value);calc(productId,e.target.value)}}><option>Mercado Livre</option><option>Shopee - Via APP Bling 14/04/2025 12:49:59</option><option>Loja PDV</option><option>NuvemShop</option></select>
    {busy&&<div className="loading">Calculando…</div>}
    {pricing&&<div className="intel-pricing-result">
+    <div className="cost-note"><strong>Método deste canal</strong><p>{pricing.pricingMethod==="markup_cost"?`Markup sobre custo (ideal: ${pricing.markupIdealPct??"—"}%) — o preço recomendado NÃO é calculado por margem de contribuição; a margem prevista abaixo é só a projeção de análise, não o condutor do preço.`:"Margem de contribuição sobre o preço de venda."}</p></div>
     <div className="cmv-kpis">
-     <article className="panel"><span>PREÇO ATUAL NO CANAL</span><strong>{money(pricing.currentChannelPrice)}</strong></article>
-     <article className="panel"><span>PREÇO MÍNIMO</span><strong>{money(pricing.priceMin)}</strong></article>
-     <article className="panel"><span>PREÇO IDEAL</span><strong>{money(pricing.priceIdeal)}</strong></article>
+     <article className="panel"><span>PREÇO RECOMENDADO (POLÍTICA)</span><strong>{money(pricing.priceRecommended)}</strong><small>{pricing.pricingMethod==="markup_cost"?"custo × markup ideal":"taxas reais × margem de contribuição ideal"}</small></article>
+     <article className="panel"><span>PREÇO ESTIMADO (TAXAS HISTÓRICAS)</span><strong>{money(pricing.priceIdeal)}</strong><small>parâmetro anterior — margem ideal configurada × taxas observadas</small></article>
+     <article className="panel"><span>PREÇO ATUALMENTE PRATICADO</span><strong>{money(pricing.currentChannelPrice)}</strong><small>/produtos/lojas do Bling, por canal</small></article>
+     <article className={pricing.abaixoDaPolitica?"panel risk":"panel"}><span>DIVERGÊNCIA (PRATICADO − RECOMENDADO)</span><strong>{pricing.divergenciaPrecoPraticado!=null?money(pricing.divergenciaPrecoPraticado):"—"}</strong>{pricing.abaixoDaPolitica&&<small>preço praticado abaixo da política</small>}</article>
+     <article className="panel"><span>MARKUP EFETIVO</span><strong>{pricing.markupEfetivo?`${pricing.markupEfetivo.toFixed(2).replace(".",",")}×`:"—"}</strong><small>preço praticado ÷ custo</small></article>
+     <article className="panel"><span>PREÇO MÍNIMO (PARÂMETRO ANTERIOR)</span><strong>{money(pricing.priceMin)}</strong></article>
+     <article className="panel"><span>MARGEM DE CONTRIBUIÇÃO PREVISTA</span><strong>{pricing.contributionMarginProjetada!=null?pct(pricing.contributionMarginProjetada):"—"}</strong><small>se o preço recomendado for praticado</small></article>
+     <article className="panel"><span>MARGEM DE CONTRIBUIÇÃO REALIZADA</span><strong>{pricing.contributionMarginRealizada!=null?pct(pricing.contributionMarginRealizada):"—"}</strong><small>{pricing.realizedSalesCount} venda(s) reais nos últimos 90 dias</small></article>
     </div>
     <div className="intel-inputs-grid">
      <span>Custo: {money(pricing.inputs.cost)}</span>
@@ -224,7 +231,7 @@ function PrecosMargens(){
      <span>Comissão observada: {pricing.inputs.commissionRatePct.toFixed(1)}%</span>
      <span>Frete observado: {pricing.inputs.freightRatePct.toFixed(1)}%</span>
      <span>Imposto configurado: {pricing.inputs.taxRatePct.toFixed(1)}%</span>
-     <span>Amostra: {pricing.inputs.observedSalesCount} venda(s)</span>
+     <span>Amostra (taxas do canal): {pricing.inputs.observedSalesCount} venda(s)</span>
     </div>
     {!pricing.complete&&<div className="form-error">{pricing.incomplete.map((t,i)=><p key={i}>{t}</p>)}</div>}
    </div>}

@@ -138,7 +138,7 @@ Nunca invente:
 - Diluições, rendimento, compatibilidade ou modo de uso.
 - Certificações e promessas de desempenho.
 
-Para dados técnicos, priorize rótulos, fichas técnicas e fontes oficiais do fabricante. Para preços e estoque, utilize fontes atuais autorizadas pela FG (a intranet — Catálogo de Anúncios, Produtos e Estoque, Rentabilidade e CMV — é a fonte primária de preço/estoque real; nunca reutilize um valor de conversa anterior sem reconferir).
+Para dados técnicos, priorize rótulos, fichas técnicas e fontes oficiais do fabricante. Para preços e estoque, utilize fontes atuais autorizadas pela FG (a intranet — Catálogo de Anúncios, Produtos e Estoque, Gestão de Rentabilidade — é a fonte primária de preço/estoque real; nunca reutilize um valor de conversa anterior sem reconferir).
 
 Não trate a presença de um produto na pasta como prova de que está disponível na loja.
 

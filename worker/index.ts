@@ -9,6 +9,7 @@ import { initPublishJobs } from "../lib/publish-jobs";
 import { syncAllProducts } from "../lib/products";
 import { restoreBlackPrices } from "../app/api/admin/restore-black-prices/route";
 import { logAudit } from "../lib/audit";
+import { coverageTag } from "../lib/cmv-client";
 import { SEARCH_INDEX_KEY } from "../lib/fg-search-index";
 import fgSearchCoreJs from "./fg-search/search-core.js?raw";
 import fgSearchWidgetJs from "./fg-search/widget.js?raw";
@@ -28,6 +29,9 @@ interface Env {
   AI_ENCRYPTION_KEY?: string;
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
+  OPENCLAW_API_KEY?: string;
+  OPENCLAW_API_KEY_PANTERA?: string;
+  OPENCLAW_API_KEY_SENHOR_BARRIGA?: string;
   IMAGES: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
@@ -55,6 +59,11 @@ function bindGlobals(env: Env) {
   (globalThis as typeof globalThis & { __AI_ENCRYPTION_KEY__?: string }).__AI_ENCRYPTION_KEY__ = env.AI_ENCRYPTION_KEY;
   (globalThis as typeof globalThis & { __SUPABASE_URL__?: string }).__SUPABASE_URL__ = env.SUPABASE_URL;
   (globalThis as typeof globalThis & { __SUPABASE_SERVICE_ROLE_KEY__?: string }).__SUPABASE_SERVICE_ROLE_KEY__ = env.SUPABASE_SERVICE_ROLE_KEY;
+  (globalThis as typeof globalThis & { __OPENCLAW_API_KEY__?: string }).__OPENCLAW_API_KEY__ = env.OPENCLAW_API_KEY;
+  // Segredos OPCIONAIS por agente (Entrega 2.1-validação) — nenhum provisionado em produção
+  // nesta etapa; undefined aqui é o estado esperado até Glauber decidir emitir credenciais
+  // dedicadas (ver lib/openclaw.ts's identifyOpenClawAgent).
+  (globalThis as typeof globalThis & { __OPENCLAW_AGENT_KEYS__?: Record<string,string|undefined> }).__OPENCLAW_AGENT_KEYS__ = {pantera:env.OPENCLAW_API_KEY_PANTERA,senhor_barriga:env.OPENCLAW_API_KEY_SENHOR_BARRIGA};
 }
 
 // Cinco crons distintos (ver dist do wrangler.json) pra cada um cair numa invocação
@@ -86,24 +95,41 @@ async function runScheduledSync(cron: string) {
       // Janela curta: o próprio syncSalesRange pula quem já está sincronizado, então uma
       // janela de poucos dias é suficiente pra pegar pedidos novos a cada 15 minutos.
       const from = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
-      const result = await syncSalesRange(from, today);
-      if (result.newSales > 0 || result.failed.length)
-        await logAudit({ user: "Automático (cron)", action: "cmv.sync", target: `${from}..${today}`, detail: `${result.newSales} venda(s) nova(s), ${result.items} item(ns)${result.failed.length ? ` · falhou: ${result.failed.map(f => f.saleId).join(", ")}` : ""}` });
+      try {
+        const result = await syncSalesRange(from, today);
+        // Loga sempre (não só quando há venda nova/falha) — a Central de Rentabilidade usa
+        // este registro como "última execução bem-sucedida" por fonte; gatear o log fazia
+        // a maioria das execuções de 15 em 15 min (sem nada novo) parecer "nunca rodou".
+        // coverageTag (lib/cmv-client.ts) conta registros que falharam, não só truncamento —
+        // uma execução com falhas nunca é marcada como cobertura completa.
+        const coverage = coverageTag({ truncated: result.truncated, failedCount: result.failed.length });
+        await logAudit({ user: "Automático (cron)", action: "cmv.sync", target: `${from}..${today}`, detail: `${result.newSales} venda(s) nova(s), ${result.items} item(ns)${result.failed.length ? ` · falhou: ${result.failed.map(f => f.saleId).join(", ")}` : ""} ${coverage}` });
+      } catch (error) {
+        await logAudit({ user: "Automático (cron)", action: "cmv.sync_error", target: "bling", detail: error instanceof Error ? error.message : "erro desconhecido" });
+      }
     } else if (cron === SHOPEE_FEES_CRON) {
       // Janela mais larga: a Shopee só fecha a comissão/repasse dias depois da venda (após
       // a entrega e a janela de devolução), então isso reprocessa pendentes até resolver.
       // Também é aqui que cancelamento/devolução na Shopee é detectado (o Bling não reflete).
       const from = new Date(Date.now() - 31 * 86400000).toISOString().slice(0, 10);
-      const result = await syncShopeeFees(from, today);
-      if (result.updated > 0 || result.failed.length)
-        await logAudit({ user: "Automático (cron)", action: "cmv.shopee_fees_sync", target: `${from}..${today}`, detail: `${result.updated} pedido(s) atualizados${result.cancelled ? ` · ${result.cancelled} cancelado(s) na Shopee` : ""}${result.failed.length ? ` · falhou: ${result.failed.map(f => f.orderSn).join(", ")}` : ""}` });
+      try {
+        const result = await syncShopeeFees(from, today);
+        const coverage = coverageTag({ truncated: result.truncated, failedCount: result.failed.length });
+        await logAudit({ user: "Automático (cron)", action: "cmv.shopee_fees_sync", target: `${from}..${today}`, detail: `${result.updated} pedido(s) atualizados${result.cancelled ? ` · ${result.cancelled} cancelado(s) na Shopee` : ""}${result.failed.length ? ` · falhou: ${result.failed.map(f => f.orderSn).join(", ")}` : ""} ${coverage}` });
+      } catch (error) {
+        await logAudit({ user: "Automático (cron)", action: "cmv.sync_error", target: "shopee", detail: error instanceof Error ? error.message : "erro desconhecido" });
+      }
     } else if (cron === ML_STATUS_CRON) {
       // Confere status real no Mercado Livre (o Bling também não reflete cancelamento
       // feito do lado do ML) — só roda uma vez por pedido (status_checked).
       const from = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
-      const result = await checkMlStatus(from, today);
-      if (result.checked > 0 || result.failed.length)
-        await logAudit({ user: "Automático (cron)", action: "cmv.ml_status_check", target: `${from}..${today}`, detail: `${result.checked} pedido(s) verificados${result.cancelled ? ` · ${result.cancelled} cancelado(s) no Mercado Livre` : ""}${result.failed.length ? ` · falhou: ${result.failed.map(f => f.orderId).join(", ")}` : ""}` });
+      try {
+        const result = await checkMlStatus(from, today);
+        const coverage = coverageTag({ truncated: result.truncated, failedCount: result.failed.length });
+        await logAudit({ user: "Automático (cron)", action: "cmv.ml_status_check", target: `${from}..${today}`, detail: `${result.checked} pedido(s) verificados${result.cancelled ? ` · ${result.cancelled} cancelado(s) no Mercado Livre` : ""}${result.failed.length ? ` · falhou: ${result.failed.map(f => f.orderId).join(", ")}` : ""} ${coverage}` });
+      } catch (error) {
+        await logAudit({ user: "Automático (cron)", action: "cmv.sync_error", target: "mercado_livre", detail: error instanceof Error ? error.message : "erro desconhecido" });
+      }
     } else if (cron === PUBLISH_JOBS_CRON) {
       // Fila persistente do agente de publicação (Shopee) — continua processando mesmo
       // que ninguém esteja com a tela de Catálogo de Anúncios aberta.

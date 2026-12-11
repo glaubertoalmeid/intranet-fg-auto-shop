@@ -61,8 +61,15 @@ export async function POST(request:Request){
   const body=await request.json().catch(()=>({})) as {from?:string;to?:string};
   const now=new Date(),to=isDate(body.to||"")?body.to!:now.toISOString().slice(0,10),fallback=new Date(now.getTime()-31*86400000).toISOString().slice(0,10),from=isDate(body.from||"")?body.from!:fallback;
 
-  const result=await checkMlStatus(from,to);
-  await logAudit({user:user.name,action:"cmv.ml_status_check",target:`${from}..${to}`,detail:`${result.checked} pedido(s) verificados${result.cancelled?` · ${result.cancelled} cancelado(s) no Mercado Livre (excluído do relatório)`:""}${result.remaining>0?` · ${result.remaining} restando`:""}`});
-  return NextResponse.json({ok:true,...result});
+  try{
+   const result=await checkMlStatus(from,to);
+   const coverage=result.truncated?"[cobertura:parcial]":"[cobertura:completa]";
+   await logAudit({user:user.name,action:"cmv.ml_status_check",target:`${from}..${to}`,detail:`${result.checked} pedido(s) verificados${result.cancelled?` · ${result.cancelled} cancelado(s) no Mercado Livre (excluído do relatório)`:""}${result.remaining>0?` · ${result.remaining} restando`:""} ${coverage}`});
+   return NextResponse.json({ok:true,...result});
+  }catch(error){
+   const message=error instanceof Error?error.message:"Não foi possível verificar os pedidos do Mercado Livre.";
+   await logAudit({user:user.name,action:"cmv.sync_error",target:"mercado_livre",detail:message});
+   return NextResponse.json({error:message},{status:500});
+  }
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível verificar os pedidos do Mercado Livre."},{status:500})}
 }

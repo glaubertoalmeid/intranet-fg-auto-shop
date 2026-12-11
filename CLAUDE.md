@@ -42,6 +42,15 @@ The app can run under OpenAI Sites (original) or as a plain Cloudflare Worker (`
 - **Cloudflare D1** (SQLite, via `db/runtime.ts`'s `getRuntimeDb()`) — the original store. No central schema file governs it: nearly every route/lib module bootstraps its own tables inline with `CREATE TABLE IF NOT EXISTS` on first use (see `lib/auth.ts`'s `initAuth()` for the pattern). Still backs: auth (`users`/`sessions`), `tasks`, `events`, `materials`, `listings`, pricing, `audit`, and marketplace OAuth config/tokens (`marketplace_settings`, `marketplace_oauth_states`) for Bling/Mercado Livre/Shopee.
 - **Supabase** (Postgres, via `lib/supabase.ts`'s `getSupabase()`, service-role client — bypasses RLS, same trust level the D1 binding already had) — the migration target. Currently holds `cmv_sales` (Bling sales/CMV data), `products`, `suppliers`, `purchase_orders`, `purchase_order_items`. `db/schema.ts` (Drizzle) still declares `products`/`suppliers`/`purchase_orders`/`purchase_order_items` as SQLite tables — that's now **stale/unused**; those tables live in Supabase, not D1. When creating a new Supabase table, **always add an explicit `GRANT` to `service_role`** alongside any RLS policy — a policy without a grant still fails with `permission denied for table`. When using `.upsert(rows, {onConflict: "col"})`, the target column needs a *non-partial* unique constraint — a partial unique index (`WHERE ...`) doesn't satisfy PostgREST's `ON CONFLICT` matching.
 
+### Produção é sempre produção — não há ambiente de homologação separado
+Este projeto tem **um único** Supabase (`fg-auto-shop`) e **um único** D1 — não existe staging/
+homologação isolado. **Desenvolvimento local não autoriza intervenções em bancos remotos de
+produção.** Qualquer DDL, migration, `INSERT`, `UPDATE`, `DELETE` ou `TRUNCATE` contra o Supabase ou
+o D1 de produção exige autorização específica de Glauber antes de ser executado — mesmo durante
+uma tarefa de implementação já aprovada. Quando uma migração for necessária, prepare o arquivo SQL
+versionado no repositório e **não a aplique** até receber essa autorização; leitura (`SELECT`) para
+diagnóstico/evidência continua permitida livremente.
+
 ### Cloudflare Workers subrequest budget
 Workers cap subrequests per invocation (50 on the free plan). D1 access via binding doesn't count; every `fetch()` — to the Bling API or to Supabase — does. Any sync/bulk loop (see `app/api/marketplaces/bling/cmv/route.ts`'s `Budget` class) must check-and-increment a budget *before every single network call*, not just once per outer work-unit — a work-unit with many sub-calls (e.g. one sale with many line items each needing a cost lookup) can blow the cap on its own. Batch writes into one request instead of one-per-row wherever possible.
 
@@ -56,3 +65,22 @@ A recurring pattern for operations that need to run once against production and 
 
 ### Frontend
 Single-page app shell in `app/Intranet.tsx` (sidebar nav + section switch + global search); each module is a top-level client component (`ProductsView.tsx`, `PurchasingView.tsx`, `ComercialView.tsx`, `CmvReportView.tsx`, etc.) that owns its own data fetching — no shared state/store library. Styling is one large hand-written `app/globals.css` (no CSS modules/Tailwind components in practice, despite Tailwind being in the deps) using a fixed set of utility-ish class names (`.panel`, `.cmv-columns`, `.cmv-filters`, `.cmv-kpis` etc.) reused across modules — prefer reusing an existing class pattern over inventing a new one for a similar layout need.
+
+## Diretriz permanente de execução
+
+Aplica-se a toda missão deste projeto (começando pela FG-CL-005), não só à que a introduziu.
+
+**Autoridade e responsabilidades:** ChatGPT Work é responsável pelo planejamento, arquitetura funcional, design, especificação e revisão das entregas. Claude Code é responsável pela implementação técnica, testes e documentação. Glauber tem autoridade final sobre escopo, decisões comerciais, aprovação visual e implantação.
+
+**Regras obrigatórias:**
+1. Não alterar, reduzir, simplificar ou reinterpretar requisitos já aprovados.
+2. Não omitir funcionalidades para economizar tokens, tempo de execução ou esforço de desenvolvimento.
+3. Não transferir requisitos obrigatórios para etapas futuras sem autorização.
+4. Quando existir um protótipo navegável aprovado, usar seu código e seus componentes como referência direta de implementação (não só inspiração).
+5. Autonomia sobre os detalhes técnicos da implementação, desde que preservados os requisitos funcionais e visuais.
+6. Impedimento técnico real: apresentar o problema, evidências, impacto e alternativas — nunca mudar o escopo unilateralmente.
+7. Não pedir nova aprovação de planejamento quando a ordem de serviço já estiver aprovada, salvo impedimento técnico relevante (isso inclui não reentrar em plan-mode/ExitPlanMode para uma OS já aprovada).
+8. Antes de concluir uma entrega, conferir individualmente todos os requisitos da OS e apresentar uma matriz de conformidade.
+9. Não declarar uma entrega concluída enquanto existirem requisitos obrigatórios omitidos.
+10. Preservar as restrições de segurança, permissões, homologação e implantação (sem merge/deploy/alteração comercial sem aprovação separada de Glauber).
+11. Todo o projeto é exclusivo da FG Auto Shop.
