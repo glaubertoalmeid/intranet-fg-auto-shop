@@ -156,3 +156,59 @@ necessário**.
    decisão futura (completar ou descartar).
 3. Configuração do Pantera (secret `OPENCLAW_API_KEY` + per-agent, e ajuste do agente no VPS)
    continua pendente, fora de escopo desta implantação.
+
+---
+
+## 7. Implantação adicional — padronização visual de Gestão de Rentabilidade
+
+**Data/hora:** 2026-12-11, ~13:28 UTC
+**Branch:** `release/fg-intranet-devolucoes-rentabilidade`
+**Commit implantado:** `38fe4ab` — "style(rentabilidade): padroniza visual com a Central de
+Devoluções" (3 arquivos: `app/CmvReportView.tsx`, `app/globals.css`, `lib/icons.tsx`).
+**Autorização:** "FG Auto Shop — Autorização expressa de deploy" (ajustes de padronização visual),
+de Glauber, nesta sessão.
+
+### Passo 1 — Versão ativa antes do deploy
+Worker version `939737b9-c423-4311-b345-f392f28b4418` (100% do tráfego), bundle
+`Intranet--jAFWgXG.js` — mesma versão da implantação da Seção 1–6 acima, sem alterações desde então
+(`git status` limpo, exceto a pasta não rastreada `supabase/.temp/`).
+
+### Passo 2 — Escopo do commit confirmado
+`git diff 1a07c59 38fe4ab --name-only` mostra só os 3 arquivos acima. Busca por `async function`/
+`fetch(`/`/api/` no diff não retornou nenhuma linha — confirma que o commit é só CSS/JSX/ícones,
+sem tocar lógica de cálculo, rotas de API ou integrações. `app/ReturnsCenterView.tsx` (Central de
+Devoluções) não aparece no diff.
+
+### Passo 3 — Testes e build
+`npm run build` concluído com sucesso ("Validated Sites artifact"). `eslint`/`tsc --noEmit` com os
+mesmos 10/5 problemas pré-existentes já confirmados (via `git stash`) como anteriores a este
+commit — nenhum novo introduzido.
+
+### Passo 4 — Deploy
+`npx wrangler deploy --config dist/server/wrangler.json` (mesmo patch de bindings/crons do
+`scripts/deploy-cloudflare.sh`, sessão OAuth do Wrangler já autenticada). Nova versão:
+`79a746ea-2be3-4de2-90dc-7a1cdc8e98b7`, bundle `Intranet-BpOVhswX.js`, 5 crons reconfirmados
+(`*/15`, `5-59/15`, `10-59/15`, `12-59/15`, `17,47 * * * *`).
+
+### Passo 5 — Tráfego
+`wrangler deployments list` confirma `(100%) 79a746ea-2be3-4de2-90dc-7a1cdc8e98b7`.
+
+### Passo 6 — Verificação funcional
+- Bundle em produção confirmado como o novo (`Intranet-BpOVhswX.js`); página principal HTTP 200.
+- Tela de login renderiza limpa no navegador, sem erros no console.
+- Rotas de Gestão de Rentabilidade (`/api/marketplaces/bling/cmv`, `/cmv-margin-config`) e de
+  usuários retornam 500 sem sessão — mesmo padrão pré-existente já documentado (401/403 da
+  `requirePermission` vira 500 genérico; `lib/auth.ts` não foi tocado por este commit nem pelo
+  anterior).
+- Rotas de Central de Devoluções (`/api/marketplaces/mercado-livre/returns`,
+  `/api/marketplaces/shopee/returns`) retornam 401 sem sessão — comportamento correto.
+- **Limitação honesta, igual à implantação anterior:** não validei visualmente as telas
+  autenticadas de Gestão de Rentabilidade/Devoluções em produção (sem credencial real disponível
+  nesta sessão) — a verificação ficou nos níveis de bundle, HTTP e ausência de erros de console.
+
+Nenhuma falha crítica ocorreu; rollback não foi necessário.
+
+### Restrições confirmadas
+Nenhuma migração executada, nenhuma alteração de banco, nenhum cálculo/regra comercial alterado,
+nenhuma credencial tocada, plataforma de atendimento por IA preservada (fora do escopo do commit),
+nenhum merge na `main`, nenhum desenvolvimento novo além do já aprovado.
