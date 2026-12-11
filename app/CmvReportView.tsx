@@ -2,6 +2,7 @@
 import {ClipboardEvent,FormEvent,useEffect,useRef,useState} from "react";
 import {createRequestSequencer} from "../lib/request-sequencer";
 import {needsAttention,isConfirmedLoss,isProvisionalLoss} from "../lib/cmv-client";
+import {Icon,type IconName} from "../lib/icons";
 
 type Status={configured:boolean;connected:boolean;clientId:string;companyId:string;lastError:string;callbackUrl:string;webhookUrl:string};
 type Product={product_id:string;sku:string;product_name:string;quantity:number;revenue:number;cmv:number;profit:number;margin:number;markup:number;costEstimated:boolean};
@@ -57,27 +58,15 @@ const occClassificationLabel:Record<string,string>={negativa_confirmada:"Prejuí
 const occStatusLabel:Record<string,string>={aberta:"Aberta",em_investigacao:"Em investigação",aprovada:"Aprovada",rejeitada:"Rejeitada",resolvida:"Resolvida"};
 const occSeverityLabel:Record<string,string>={alta:"Alta",media:"Média",baixa:"Baixa"};
 
-function HeroIcon(){
- return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15l3.5-4 3 2.5L19 8"/></svg>;
-}
-// Mesmo conjunto outline (20px, stroke 1.7) usado no hero — um ícone por indicador, pedido
-// pela revisão visual (não existe no protótipo, que só usa texto+número nos cards).
-const kpiIcons:Record<string,string>={
- faturamento:'<path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 5-6"/>',
- repasse:'<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/>',
- contribuicao:'<path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
- margem:'<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
- contagem:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
- conciliacao:'<path d="M3 11l18-5v12L3 14z"/><path d="M11.6 16.1L5 19l1-5.5"/>',
- negativa:'<path d="M3 12h18"/><path d="m17 18 4-6-4-6"/>',
- piso:'<path d="M3 20h18"/><path d="M7 20V10l5-6 5 6v10"/>',
- ideal:'<path d="M12 2v6"/><path d="m8 6 4 4 4-4"/><path d="M4 20h16"/>',
- custo:'<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10a2.5 2.5 0 0 1 2.5-2h1A2.5 2.5 0 0 1 15 10a2.5 2.5 0 0 1-2.5 2.5h-1A2.5 2.5 0 0 0 9 15a2.5 2.5 0 0 0 2.5 2h1A2.5 2.5 0 0 0 15 15"/>',
- taxa:'<path d="M4 4h16v16H4z"/><path d="m9 15 6-6"/><circle cx="9.5" cy="9.5" r="1"/><circle cx="14.5" cy="14.5" r="1"/>',
- repasse_div:'<path d="M7 7h10v10"/><path d="M17 7 7 17"/>',
+// Ícones migrados pra lib/icons.tsx (sistema compartilhado da intranet) — mesmos traçados,
+// agora via <Icon name=.../> em vez de um SVG local só deste módulo.
+const kpiIconName:Record<string,IconName>={
+ faturamento:"fin_revenue",repasse:"fin_payout",contribuicao:"fin_contribution",margem:"fin_margin",
+ contagem:"fin_count",conciliacao:"fin_reconcile",negativa:"fin_loss",piso:"fin_floor",ideal:"fin_target",
+ custo:"fin_cost",taxa:"fin_tax",repasse_div:"fin_divergence",
 };
-function KpiIcon({name}:{name:keyof typeof kpiIcons}){
- return <svg className="rentab-kpi-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{__html:kpiIcons[name]}}/>;
+function KpiIcon({name}:{name:keyof typeof kpiIconName}){
+ return <Icon name={kpiIconName[name]} size={18} strokeWidth={1.7} className="rentab-kpi-icon"/>;
 }
 
 /** Diagnóstico textual por item — só descreve o que já está calculado; não decide nada,
@@ -469,24 +458,24 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
  </div>
 
  {view==="visao_geral"?<>
-  <section className="rentab-hero"><div className="rentab-hero-icon"><HeroIcon/></div><div className="rentab-hero-text"><h2>Gestão de Rentabilidade</h2><p>{ordersTotals.orderCount} pedido(s) · {itemCount} item(ns) · {skuCount} SKU(s) distintos no período</p></div>{riskItems.length>0&&<button className="rentab-hero-flag" onClick={()=>setView("alertas")}>{riskItems.length} registro(s) pedem atenção</button>}</section>
+  <section className="rentab-hero"><div className="rentab-hero-icon" aria-hidden="true"><Icon name="fin_trend" size={22} strokeWidth={1.8}/></div><div className="rentab-hero-num">{riskItems.length}</div><div className="rentab-hero-text"><h2>registro(s) pedem atenção</h2><p>{ordersTotals.orderCount} pedido(s) · {itemCount} item(ns) · {skuCount} SKU(s) distintos no período</p></div>{riskItems.length>0&&<button className="rentab-hero-flag" onClick={()=>setView("alertas")}>Ver alertas</button>}</section>
   <section className="rentab-kpi-group"><h3>Indicadores gerenciais{aggregatesProvisional&&<span className="rentab-provisional-badge">provisórios — cobertura de custo abaixo de 100% ou taxa pendente no recorte</span>}</h3><div className="cmv-kpis">
-   <article className="panel rentab-kpi-tile"><KpiIcon name="faturamento"/><span>FATURAMENTO</span><strong>{money(ordersTotals.revenue)}</strong></article>
-   <article className="panel rentab-kpi-tile"><KpiIcon name="repasse"/><span>REPASSE ESPERADO</span><strong>{money(ordersTotals.netPayout)}</strong><small>estimado (Bling + taxas de marketplace)</small></article>
-   <article className="panel rentab-kpi-tile"><KpiIcon name="contribuicao"/><span>MARGEM DE CONTRIBUIÇÃO</span><strong>{money(ordersTotals.result)}</strong></article>
-   <article className="panel rentab-kpi-tile"><KpiIcon name="margem"/><span>MARGEM % PONDERADA (CALCULADA)</span><strong>{pct(ordersTotals.margin)}</strong><small>{aggregatesProvisional?"provisória — nem toda receita tem custo confirmado":"confiável — toda a receita do recorte tem custo confirmado"}</small></article>
-   <article className="panel rentab-kpi-tile"><KpiIcon name="custo"/><span>COBERTURA DE CUSTOS CONFIRMADOS</span><strong>{costCoverage.applicable?pct(costCoverage.confirmedShare*100):"Não aplicável"}</strong><small>{costCoverage.applicable?"da receita do período com custo confirmado (não estimado/ausente)":"nenhuma receita no recorte atual — sem base para calcular cobertura"}</small></article>
-   <article className="panel rentab-kpi-tile"><KpiIcon name="contagem"/><span>PEDIDOS · ITENS · SKUS</span><strong>{ordersTotals.orderCount} / {itemCount} / {skuCount}</strong></article>
-   <article className="panel rentab-kpi-tile"><KpiIcon name="conciliacao"/><span>CONCILIAÇÃO FINANCEIRA</span><strong className="rentab-qualitative">Repasse estimado</strong><small>conciliação bancária ainda não implementada nesta etapa</small></article>
+   <article className="panel rentab-kpi-tile"><KpiIcon name="faturamento"/><span>Faturamento</span><strong>{money(ordersTotals.revenue)}</strong></article>
+   <article className="panel rentab-kpi-tile"><KpiIcon name="repasse"/><span>Repasse esperado</span><strong>{money(ordersTotals.netPayout)}</strong><small>estimado (Bling + taxas de marketplace)</small></article>
+   <article className="panel rentab-kpi-tile"><KpiIcon name="contribuicao"/><span>Margem de contribuição</span><strong>{money(ordersTotals.result)}</strong></article>
+   <article className="panel rentab-kpi-tile"><KpiIcon name="margem"/><span>Margem % ponderada (calculada)</span><strong>{pct(ordersTotals.margin)}</strong><small>{aggregatesProvisional?"provisória — nem toda receita tem custo confirmado":"confiável — toda a receita do recorte tem custo confirmado"}</small></article>
+   <article className="panel rentab-kpi-tile"><KpiIcon name="custo"/><span>Cobertura de custos confirmados</span><strong>{costCoverage.applicable?pct(costCoverage.confirmedShare*100):"Não aplicável"}</strong><small>{costCoverage.applicable?"da receita do período com custo confirmado (não estimado/ausente)":"nenhuma receita no recorte atual — sem base para calcular cobertura"}</small></article>
+   <article className="panel rentab-kpi-tile"><KpiIcon name="contagem"/><span>Pedidos · itens · SKUs</span><strong>{ordersTotals.orderCount} / {itemCount} / {skuCount}</strong></article>
+   <article className="panel rentab-kpi-tile"><KpiIcon name="conciliacao"/><span>Conciliação financeira</span><strong className="rentab-qualitative">Repasse estimado</strong><small>conciliação bancária ainda não implementada nesta etapa</small></article>
   </div></section>
   <section className="rentab-kpi-group"><h3>Indicadores de risco <small>clique para investigar</small></h3><div className="cmv-kpis rentab-risk-grid">
-   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("negativa_confirmada")}><KpiIcon name="negativa"/><span>PREJUÍZO CONFIRMADO</span><strong>{riskCounts.negativaConfirmada}</strong><small>margem negativa, custo confirmado, sem taxa pendente</small></button>
-   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("negativa_provisoria")}><KpiIcon name="negativa"/><span>MARGEM NEGATIVA PROVISÓRIA</span><strong>{riskCounts.negativaProvisoria}</strong><small>pode deixar de ser negativa quando o dado pendente chegar</small></button>
-   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("abaixo_piso")}><KpiIcon name="piso"/><span>ABAIXO DO PISO</span><strong>{riskCounts.abaixoPiso}</strong></button>
-   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("abaixo_ideal")}><KpiIcon name="ideal"/><span>ABAIXO DA META IDEAL</span><strong>{riskCounts.abaixoIdeal}</strong></button>
-   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("custo_desconhecido")}><KpiIcon name="custo"/><span>CUSTOS AUSENTES/DESCONHECIDOS</span><strong>{riskCounts.custoDesconhecido}</strong></button>
-   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("taxa_pendente")}><KpiIcon name="taxa"/><span>TAXAS PENDENTES</span><strong>{riskCounts.taxaPendente}</strong></button>
-   <article className="panel rentab-kpi-tile risk disabled"><KpiIcon name="repasse_div"/><span>REPASSES DIVERGENTES</span><strong>—</strong><small>requer conciliação bancária (Entrega 3)</small></article>
+   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("negativa_confirmada")}><KpiIcon name="negativa"/><span>Prejuízo confirmado</span><strong>{riskCounts.negativaConfirmada}</strong><small>margem negativa, custo confirmado, sem taxa pendente</small></button>
+   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("negativa_provisoria")}><KpiIcon name="negativa"/><span>Margem negativa provisória</span><strong>{riskCounts.negativaProvisoria}</strong><small>pode deixar de ser negativa quando o dado pendente chegar</small></button>
+   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("abaixo_piso")}><KpiIcon name="piso"/><span>Abaixo do piso</span><strong>{riskCounts.abaixoPiso}</strong></button>
+   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("abaixo_ideal")}><KpiIcon name="ideal"/><span>Abaixo da meta ideal</span><strong>{riskCounts.abaixoIdeal}</strong></button>
+   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("custo_desconhecido")}><KpiIcon name="custo"/><span>Custos ausentes/desconhecidos</span><strong>{riskCounts.custoDesconhecido}</strong></button>
+   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("taxa_pendente")}><KpiIcon name="taxa"/><span>Taxas pendentes</span><strong>{riskCounts.taxaPendente}</strong></button>
+   <article className="panel rentab-kpi-tile risk disabled"><KpiIcon name="repasse_div"/><span>Repasses divergentes</span><strong>—</strong><small>requer conciliação bancária (Entrega 3)</small></article>
   </div></section>
   <section className="panel rentab-sync-panel"><div className="table-head"><strong>Cobertura e última sincronização por fonte</strong><span> · período pedido: {report?.requestedWindow?.from||from} a {report?.requestedWindow?.to||to}</span></div><div className="rentab-source-list">
    {(["bling","shopee","mercado_livre"] as const).map(key=>{const s=syncStatus?.[key];const state=s?.state||"nunca_consultada";return <div className={`rentab-source-row state-${state}`} key={key}>
@@ -499,7 +488,7 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
    </div>;})}
   </div></section>
  </>:view==="pedidos"?<>
-  <section className="cmv-kpis">{[["FATURAMENTO TOTAL",ordersTotals.revenue,"money"],["TOTAL DE PEDIDOS",ordersTotals.orderCount,"int"],["TICKET MÉDIO",ordersTotals.ticketMedio,"money"],["REPASSE LÍQUIDO",ordersTotals.netPayout,"money"],["RESULTADO",ordersTotals.result,"money"],["MARGEM",ordersTotals.margin,"pct"]].map(([label,value,kind])=><article className="panel" key={String(label)}><span>{label}</span><strong>{kind==="pct"?pct(Number(value)):kind==="int"?Number(value):money(Number(value))}</strong></article>)}</section>
+  <section className="cmv-kpis">{[["Faturamento total",ordersTotals.revenue,"money"],["Total de pedidos",ordersTotals.orderCount,"int"],["Ticket médio",ordersTotals.ticketMedio,"money"],["Repasse líquido",ordersTotals.netPayout,"money"],["Resultado",ordersTotals.result,"money"],["Margem",ordersTotals.margin,"pct"]].map(([label,value,kind])=><article className="panel" key={String(label)}><span>{label}</span><strong>{kind==="pct"?pct(Number(value)):kind==="int"?Number(value):money(Number(value))}</strong></article>)}</section>
   {pendingShopee&&<div className="form-error cmv-error">Há itens Shopee sem comissão/frete ainda — clique em "⚙ Sincronização → ↻ Taxas Shopee" para completar (o Bling não traz esse dado pra Shopee, só pro Mercado Livre).</div>}
   <div className="rentab-chip-row">
    {([["todos","Todos"],["negativa_confirmada","Prejuízo confirmado"],["negativa_provisoria","Negativa provisória"],["abaixo_piso","Abaixo do piso"],["abaixo_ideal","Abaixo da meta ideal"],["custo_desconhecido","Custo desconhecido"],["taxa_pendente","Taxa pendente"]] as [QuickFilter,string][]).map(([key,label])=><button key={key} className={quickFilter===key?"rentab-chip active":"rentab-chip"} onClick={()=>setQuickFilter(key)}>{label}</button>)}
@@ -515,7 +504,7 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
   </>:<p>Nenhum registro no filtro selecionado.</p>}</div></section>
   </div>
  </>:view==="produtos"?<>
-  <section className="cmv-kpis">{[["FATURAMENTO LÍQUIDO",totals.revenue],["CMV",totals.cmv],["LUCRO BRUTO",totals.profit],["MARGEM BRUTA",totals.margin]].map(([label,value],i)=><article className="panel" key={String(label)}><span>{label}</span><strong>{i===3?pct(Number(value)):money(Number(value))}</strong><small>{i===0?"vendas − descontos − devoluções":i===1?"quantidade × custo histórico":i===2?"faturamento líquido − CMV":"lucro bruto ÷ faturamento líquido — ainda sem comissão/frete/imposto"}</small></article>)}</section>
+  <section className="cmv-kpis">{[["Faturamento líquido",totals.revenue],["CMV",totals.cmv],["Lucro bruto",totals.profit],["Margem bruta",totals.margin]].map(([label,value],i)=><article className="panel" key={String(label)}><span>{label}</span><strong>{i===3?pct(Number(value)):money(Number(value))}</strong><small>{i===0?"vendas − descontos − devoluções":i===1?"quantidade × custo histórico":i===2?"faturamento líquido − CMV":"lucro bruto ÷ faturamento líquido — ainda sem comissão/frete/imposto"}</small></article>)}</section>
   <div className="rentab-grid">
   <section className="panel cmv-table"><div className="table-head"><div><strong>Rentabilidade por produto</strong><span> · custo histórico priorizado</span></div><div className="rentab-head-actions"><label className="rentab-toggle"><input type="checkbox" checked={byChannel} onChange={e=>setByChannel(e.target.checked)}/> Consolidar por canal (mostra margem de contribuição)</label><button className="secondary" disabled={!sortedProducts.length} onClick={exportExcel}>⇩ Exportar Excel</button></div></div><div className={byChannel?"cmv-columns rentab-by-channel-head rentab-sortable-head":"cmv-columns rentab-sortable-head"}>{(byChannel?[["product_name","Produto / SKU"],["channel","Canal"],["quantity","Qtd."],["revenue","Faturamento"],["cmv","CMV"],["contributionMargin","Margem contrib."],["contributionMarginPct","Margem %"],["markup","Markup"]]:[["product_name","Produto / SKU"],["quantity","Qtd."],["revenue","Faturamento"],["cmv","CMV"],["profit","Lucro bruto"],["margin","Margem bruta"],["markup","Markup"]]).map(([key,label])=><span key={key} onClick={()=>toggleProductSort(key)}>{label}{productSort.key===key?(productSort.dir===1?" ▲":" ▼"):""}</span>)}</div>{sortedProducts.length?<div className="rentab-card-rows">{sortedProducts.map(p=>{const pc=p as ProductByChannel;const absent=byChannel?pc.costAbsent:p.cmv<=0;return <div className={productKey(p)===selectedProductKey||(!selectedProductKey&&p===sortedProducts[0])?"cmv-columns dark-cells rentab-row-sel":"cmv-columns dark-cells"} key={productKey(p)} onClick={()=>setSelectedProductKey(productKey(p))}><span data-label="Produto/SKU"><strong>{p.product_name}</strong><small>{p.sku||"Sem SKU"}{p.costEstimated?" · custo atual/estimado":""}</small></span>{byChannel&&<span data-label="Canal"><ChannelTag channel={pc.channel}/></span>}<span data-label="Qtd.">{p.quantity}</span><span data-label="Faturamento">{money(p.revenue)}</span><span data-label="CMV">{money(p.cmv)}</span><span data-label={byChannel?"Margem contrib.":"Lucro bruto"}>{absent?<small className="rentab-diagnosis">dado insuficiente</small>:money(byChannel?pc.contributionMargin:p.profit)}</span><span data-label={byChannel?"Margem %":"Margem bruta"}>{absent?<small className="rentab-diagnosis">dado insuficiente</small>:`${(byChannel?pc.contributionMarginPct:p.margin).toFixed(1).replace(".",",")}%`}</span><span data-label="Markup">{p.markup?p.markup.toFixed(2).replace(".",","):"—"}</span></div>;})}</div>:<div className="cmv-empty"><span>▥</span><strong>{status?.connected?"Pronto para a primeira sincronização":"Nenhuma venda carregada"}</strong><p>{status?.connected?"Clique em Sincronizar vendas para importar os dados do Bling.":"Configure e autorize o Bling para calcular CMV e margem."}</p></div>}</section>
   <section className="panel"><h3>Diagnóstico por produto</h3><div className="detail">{selectedProduct?(()=>{const pc=selectedProduct as ProductByChannel;const absent=byChannel?pc.costAbsent:selectedProduct.cmv<=0;return <>
@@ -574,7 +563,7 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
   <section className="panel cmv-table"><div className="table-head"><strong>Itens que pedem atenção no período (leitura, não persistido)</strong><span> · {riskItems.length} de {items.length} no período</span></div><div className="cmv-columns items-columns"><span>Produto / SKU</span><span>Pedido</span><span>Canal</span><span>Resultado</span><span>Diagnóstico</span></div>{riskItems.length?<div>{riskItems.map(o=><div className="cmv-columns items-columns dark-cells" key={`${o.sale_id}-${o.item_id}`}><span><strong>{o.product_name}</strong><small>{o.sku||"Sem SKU"}</small></span><span><strong>{o.channel_order_ref&&o.channel_order_ref!=="-"?o.channel_order_ref:o.sale_id}</strong><small>{o.sale_date}</small></span><span><ChannelTag channel={o.channel}/></span><span><strong>{money(o.result)}</strong><small className={`margin-pill ${o.marginStatus}`}>{o.marginStatus==="desconhecida"?"desconhecida":pct(o.margin)}</small></span><span className="rentab-diagnosis">{diagnose(o)}</span></div>)}</div>:<div className="cmv-empty"><span>✓</span><strong>Nenhum item pedindo atenção no período</strong><p>Margem, custo e taxas aparentam estar em ordem para os filtros atuais.</p></div>}</section>
  </>:view==="dre"?<>
   {!dre?<div className="cmv-empty"><span>▥</span><strong>Carregando DRE…</strong><p>Se for a primeira vez, clique em "↻ Despesas (DRE)" pra sincronizar as contas a pagar do Bling.</p></div>:<>
-  <section className="cmv-kpis">{[["RECEITA BRUTA",dre.receitaBruta,"money"],["LUCRO BRUTO",dre.lucroBruto,"money"],["LUCRO LÍQUIDO",dre.lucroLiquido,"money"],["MARGEM LÍQUIDA",dre.margemLiquida,"pct"]].map(([label,value,kind])=><article className="panel" key={String(label)}><span>{label}</span><strong>{kind==="pct"?pct(Number(value)):money(Number(value))}</strong></article>)}</section>
+  <section className="cmv-kpis">{[["Receita bruta",dre.receitaBruta,"money"],["Lucro bruto",dre.lucroBruto,"money"],["Lucro líquido",dre.lucroLiquido,"money"],["Margem líquida",dre.margemLiquida,"pct"]].map(([label,value,kind])=><article className="panel" key={String(label)}><span>{label}</span><strong>{kind==="pct"?pct(Number(value)):money(Number(value))}</strong></article>)}</section>
   <div className="cost-note"><strong>Metodologia atual</strong><p>Apuração por vencimento (data de pagamento), não por competência. Migração para competência é Entrega 3. Pendências conhecidas (FIN-01A/B/C/D, FIN-02, FIN-03, FIN-04, FIN-05) permanecem registradas e não foram resolvidas nesta entrega.</p></div>
   <section className="panel" style={{padding:20}}>
    <div className="table-head" style={{padding:"0 0 14px",minHeight:"auto",border:0}}><div><strong>Demonstração do Resultado do Exercício</strong><span> · {from} a {to} · receita/CMV do relatório de CMV, despesas das contas a pagar do Bling</span></div></div>
