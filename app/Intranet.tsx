@@ -5,8 +5,7 @@ import ListingCatalogView from "./ListingCatalogView";
 import CnpjLookupView from "./CnpjLookupView";
 import CmvReportView from "./CmvReportView";
 import ComercialView from "./ComercialView";
-import ProductsView from "./ProductsView";
-import PurchasingView from "./PurchasingView";
+import SupplyManagementView, {type SupplyTab,type CostFocus} from "./SupplyManagementView";
 import IntelligenceView from "./IntelligenceView";
 import LeadsView from "./LeadsView";
 import ReturnsCenterView from "./ReturnsCenterView";
@@ -24,7 +23,7 @@ type EventItem = { id:number; title:string; description:string; event_date:strin
 type MaterialItem = { id:number; name:string; description:string; url:string; category:string; tone:string };
 type AuthUser = { id:number; name:string; username:string; role:"master"|"user"; permissions:string[] };
 type ManagedUser = AuthUser & { active:number; created_at:string; reset_requested_at:string|null };
-type Section = "painel" | "calendario" | "tarefas" | "materiais" | "preco_ecommerce" | "anuncios" | "cnpj" | "relatorios_cmv" | "comercial" | "atendimentos" | "devolucoes" | "produtos" | "compras" | "inteligencia_comercial" | "usuarios";
+type Section = "painel" | "calendario" | "tarefas" | "materiais" | "preco_ecommerce" | "anuncios" | "cnpj" | "relatorios_cmv" | "comercial" | "atendimentos" | "devolucoes" | "suprimentos" | "inteligencia_comercial" | "usuarios";
 
 // Ícones SVG (revisão ChatGPT Work, 08/12/2026) — mesmo conjunto de traçados do protótipo
 // FG-DESIGN-SYSTEM-V1 (ver lib/icons.tsx), mapeados ao melhor equivalente semântico disponível
@@ -41,8 +40,7 @@ const nav = [
   { id:"comercial" as Section, icon:"money" as IconName, label:"Comercial" },
   { id:"atendimentos" as Section, icon:"chat" as IconName, label:"Atendimentos e Leads" },
   { id:"devolucoes" as Section, icon:"return" as IconName, label:"Central de Devoluções" },
-  { id:"produtos" as Section, icon:"box" as IconName, label:"Produtos e Estoque" },
-  { id:"compras" as Section, icon:"cart" as IconName, label:"Compras" },
+  { id:"suprimentos" as Section, icon:"box" as IconName, label:"Gestão de Suprimentos" },
   { id:"inteligencia_comercial" as Section, icon:"settings" as IconName, label:"Inteligência Comercial" },
   { id:"usuarios" as Section, icon:"users" as IconName, label:"Usuários e acessos" },
 ];
@@ -66,6 +64,9 @@ export default function Intranet() {
   const [menuOpen,setMenuOpen] = useState(false);
   const [collapsed,setCollapsed] = useState(false);
   const [deepLink,setDeepLink] = useState<{productId?:number}>({});
+  const [supplyTab,setSupplyTab] = useState<SupplyTab|null>(null);
+  const [costFocus,setCostFocus] = useState<CostFocus|null>(null);
+  const [openOccurrenceId,setOpenOccurrenceId] = useState<number|null>(null);
   const previewOpcao = import.meta.env.DEV && typeof window!=="undefined" ? new URLSearchParams(window.location.search).get("previewOpcao") : null;
 
   async function loadAuth(){
@@ -101,8 +102,9 @@ export default function Intranet() {
   useEffect(()=>{
     if(!auth)return;
     loadAll(auth);
-    const first=nav.find(n=>auth.permissions.includes(n.id));
-    if(first&&!auth.permissions.includes(section))setSection(first.id);
+    const has=(id:string)=>id==="suprimentos"?(auth.permissions.includes("produtos")||auth.permissions.includes("compras")):auth.permissions.includes(id);
+    const first=nav.find(n=>has(n.id));
+    if(first&&!has(section))setSection(first.id);
   },[auth]);
 
   const pending = tasks.filter(t=>!t.completed);
@@ -129,15 +131,17 @@ export default function Intranet() {
   async function removeTask(id:number){ await fetch(`/api/tasks/${id}`,{method:"DELETE"}); setTasks(v=>v.filter(t=>t.id!==id)); }
   async function removeEvent(id:number){ await fetch(`/api/events/${id}`,{method:"DELETE"}); setEvents(v=>v.filter(e=>e.id!==id)); }
 
-  function goToProduct(id:number){setDeepLink({productId:id});setSection("produtos")}
+  function goToProduct(id:number){setDeepLink({productId:id});setSupplyTab("produtos");setSection("suprimentos")}
   function goToTask(){setSection("tarefas")}
+  function goToCostCorrection(focus:CostFocus){setCostFocus(focus);setOpenOccurrenceId(null);setSupplyTab("custos");setSection("suprimentos")}
+  function goToOccurrence(occurrenceId:number){setCostFocus(null);setOpenOccurrenceId(occurrenceId);setSection("relatorios_cmv")}
 
   if(authLoading)return <div className="auth-screen"><div className="loading">Verificando acesso…</div></div>;
   if(!auth)return <AuthScreen setupRequired={setupRequired} onAuthenticated={loadAuth}/>;
-  const can=(permission:string)=>auth.role==="master"||auth.permissions.includes(permission);
+  const can=(permission:string)=>auth.role==="master"||(permission==="suprimentos"?(auth.permissions.includes("produtos")||auth.permissions.includes("compras")):auth.permissions.includes(permission));
   const permittedNav=nav.filter(n=>can(n.id));
   const userName=auth.name;
-  const title = section==="painel"?"Visão geral":section==="calendario"?"Datas comemorativas e campanhas":section==="materiais"?"Materiais de fornecedores":section==="preco_ecommerce"?"Configuração de preços":section==="anuncios"?"Catálogo de Anúncios":section==="cnpj"?"Consulta de CNPJ":section==="relatorios_cmv"?"Gestão de Rentabilidade":section==="comercial"?"Comercial":section==="atendimentos"?"Atendimentos e Leads":section==="devolucoes"?"Central de Devoluções":section==="produtos"?"Produtos e Estoque":section==="compras"?"Compras":section==="inteligencia_comercial"?"Inteligência Comercial":section==="usuarios"?"Usuários e acessos":"Tarefas e pendências";
+  const title = section==="painel"?"Visão geral":section==="calendario"?"Datas comemorativas e campanhas":section==="materiais"?"Materiais de fornecedores":section==="preco_ecommerce"?"Configuração de preços":section==="anuncios"?"Catálogo de Anúncios":section==="cnpj"?"Consulta de CNPJ":section==="relatorios_cmv"?"Gestão de Rentabilidade":section==="comercial"?"Comercial":section==="atendimentos"?"Atendimentos e Leads":section==="devolucoes"?"Central de Devoluções":section==="suprimentos"?"Gestão de Suprimentos":section==="inteligencia_comercial"?"Inteligência Comercial":section==="usuarios"?"Usuários e acessos":"Tarefas e pendências";
   return <div className={collapsed?"app-shell collapsed":"app-shell"}>
     <aside className={`${menuOpen?"sidebar open":"sidebar"}${collapsed?" collapsed":""}`}>
       <div className="brand"><img className="brand-logo" src="/logo-fg-auto-header.png" alt="FG Auto — Distribuidora Car Care"/><span className="brand-app-label">INTRANET</span></div>
@@ -163,8 +167,8 @@ export default function Intranet() {
 
     <main className="main">
       <header className="topbar"><button className="menu-btn" onClick={()=>setMenuOpen(true)}>☰</button><div><p>FG Auto Shop <span>/ {title}</span></p></div><GlobalSearch onProduct={goToProduct} onTask={goToTask}/><div className="user"><div className="avatar">{initials(userName)}</div><div><strong>{userName}</strong><small>Equipe FG Auto</small></div></div></header>
-      <div className={section==="devolucoes"||section==="relatorios_cmv"?"page page-full":"page"}>
-        {section!=="preco_ecommerce"&&section!=="anuncios"&&section!=="cnpj"&&section!=="relatorios_cmv"&&section!=="produtos"&&section!=="compras"&&section!=="comercial"&&section!=="atendimentos"&&section!=="devolucoes"&&section!=="inteligencia_comercial"&&<section className="page-head"><div><p className="eyebrow">CENTRAL DE OPERAÇÕES</p><h1>{section==="painel"?`Olá, ${userName.split(" ")[0]}!`:title}</h1><p>{section==="painel"?"Acompanhe as prioridades e campanhas da equipe em um só lugar.":section==="calendario"?"Catálogo anual para planejar promoções, brindes, kits, frete grátis e sorteios.":section==="materiais"?"Acesse fotos, vídeos e materiais de divulgação disponibilizados pelos fornecedores.":section==="usuarios"?"Crie logins e defina quais módulos cada pessoa pode acessar.":auth.role==="master"?"Atribua tarefas à equipe e acompanhe todas as pendências.":"Acompanhe somente as tarefas direcionadas a você."}</p></div>{section!=="materiais"&&section!=="usuarios"&&<div className="head-actions">{section!=="calendario"&&can("calendario")&&<button className="secondary" onClick={()=>openEvent()}>+ Nova data</button>} {section!=="tarefas"&&auth.role==="master"&&can("tarefas")&&<button className="primary" onClick={()=>openTask()}>+ Nova tarefa</button>}</div>}</section>}
+      <div className={section==="devolucoes"||section==="relatorios_cmv"||section==="suprimentos"?"page page-full":"page"}>
+        {section!=="preco_ecommerce"&&section!=="anuncios"&&section!=="cnpj"&&section!=="relatorios_cmv"&&section!=="suprimentos"&&section!=="comercial"&&section!=="atendimentos"&&section!=="devolucoes"&&section!=="inteligencia_comercial"&&<section className="page-head"><div><p className="eyebrow">CENTRAL DE OPERAÇÕES</p><h1>{section==="painel"?`Olá, ${userName.split(" ")[0]}!`:title}</h1><p>{section==="painel"?"Acompanhe as prioridades e campanhas da equipe em um só lugar.":section==="calendario"?"Catálogo anual para planejar promoções, brindes, kits, frete grátis e sorteios.":section==="materiais"?"Acesse fotos, vídeos e materiais de divulgação disponibilizados pelos fornecedores.":section==="usuarios"?"Crie logins e defina quais módulos cada pessoa pode acessar.":auth.role==="master"?"Atribua tarefas à equipe e acompanhe todas as pendências.":"Acompanhe somente as tarefas direcionadas a você."}</p></div>{section!=="materiais"&&section!=="usuarios"&&<div className="head-actions">{section!=="calendario"&&can("calendario")&&<button className="secondary" onClick={()=>openEvent()}>+ Nova data</button>} {section!=="tarefas"&&auth.role==="master"&&can("tarefas")&&<button className="primary" onClick={()=>openTask()}>+ Nova tarefa</button>}</div>}</section>}
 
         {loading?<div className="loading">Carregando informações…</div>:section==="painel"?<>
           <section className="stat-grid">
@@ -181,12 +185,11 @@ export default function Intranet() {
         :section==="preco_ecommerce"?<PriceEcommerceView/>
         :section==="anuncios"?<ListingCatalogView isMaster={auth.role==="master"}/>
         :section==="cnpj"?<CnpjLookupView/>
-        :section==="relatorios_cmv"?<CmvReportView isMaster={auth.role==="master"}/>
+        :section==="relatorios_cmv"?<CmvReportView isMaster={auth.role==="master"} openOccurrenceId={openOccurrenceId} onInvestigateCost={goToCostCorrection}/>
         :section==="comercial"?<ComercialView/>
         :section==="atendimentos"?<LeadsView currentUser={auth}/>
         :section==="devolucoes"?(previewOpcao==="a"?<ReturnsCenterOptionA/>:previewOpcao==="b"?<ReturnsCenterOptionB/>:<ReturnsCenterView/>)
-        :section==="produtos"?<ProductsView openProductId={deepLink.productId}/>
-        :section==="compras"?<PurchasingView/>
+        :section==="suprimentos"?<SupplyManagementView openProductId={deepLink.productId} initialTab={supplyTab} costFocus={costFocus} onReturnToOccurrence={goToOccurrence}/>
         :section==="inteligencia_comercial"?<IntelligenceView/>
         :section==="usuarios"?<UsersView/>
         :<CalendarView events={events} onAdd={()=>openEvent()} onEdit={openEvent} onRemove={removeEvent}/>} 
@@ -250,7 +253,7 @@ function AuthScreen({setupRequired,onAuthenticated}:{setupRequired:boolean;onAut
 
 const permissionLabels:Record<string,string>={
   painel:"Painel inicial",calendario:"Datas e campanhas",tarefas:"Tarefas",
-  materiais:"Materiais e Drives",preco_ecommerce:"Configuração de preços",anuncios:"Catálogo de Anúncios",cnpj:"Consulta de CNPJ",relatorios_cmv:"Gestão de Rentabilidade",comercial:"Comercial",atendimentos:"Atendimentos e Leads",devolucoes:"Central de Devoluções",produtos:"Produtos e Estoque",compras:"Compras",inteligencia_comercial:"Inteligência Comercial",operacional:"Loja, marketplaces, Bling e WhatsApp",
+  materiais:"Materiais e Drives",preco_ecommerce:"Configuração de preços",anuncios:"Catálogo de Anúncios",cnpj:"Consulta de CNPJ",relatorios_cmv:"Gestão de Rentabilidade",comercial:"Comercial",atendimentos:"Atendimentos e Leads",devolucoes:"Central de Devoluções",suprimentos:"Gestão de Suprimentos",inteligencia_comercial:"Inteligência Comercial",operacional:"Loja, marketplaces, Bling e WhatsApp",
   bancos:"Contas bancárias"
 };
 

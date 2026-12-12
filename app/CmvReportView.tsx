@@ -83,7 +83,7 @@ function diagnose(o:Item):string{
  return reasons.join(" · ")||"—";
 }
 
-export default function CmvReportView({isMaster}:{isMaster:boolean}){
+export default function CmvReportView({isMaster,openOccurrenceId,onInvestigateCost}:{isMaster:boolean;openOccurrenceId?:number|null;onInvestigateCost?:(focus:{blingProductId:string;sku:string;productName:string;occurrenceDedupKey:string;occurrenceId:number})=>void}){
  // toISOString() sempre converte pra UTC — de madrugada (horário de Brasília/Fortaleza)
  // isso já emplaca o dia seguinte lá, enquanto aqui (UTC-3) ainda é o dia anterior.
  // en-CA formata como AAAA-MM-DD, igual o <input type="date"> espera.
@@ -370,6 +370,9 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
   finally{setSimBusy(false)}
  }
  function selectOcc(o:Occurrence){setSelectedOccId(o.id);setOccResponsibleDraft(o.responsible||"");setOccStatusDraft(o.status);setOccNoteDraft("");setSimResult(null)}
+ // Voltando da Gestão de Suprimentos ("← Voltar para a ocorrência em Alertas", depois de
+ // investigar/corrigir o custo) — reabre a mesma ocorrência na aba Alertas.
+ useEffect(()=>{if(openOccurrenceId!=null){setView("alertas");setSelectedOccId(openOccurrenceId)}},[openOccurrenceId]);
 
  function toggleItemSort(key:keyof Item){setItemSort(s=>s.key===key?{key,dir:s.dir===1?-1:1}:{key,dir:1})}
  function toggleProductSort(key:string){setProductSort(s=>s.key===key?{key,dir:s.dir===1?-1:1}:{key,dir:1})}
@@ -547,6 +550,7 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
     <label>Nota (opcional, vai pro histórico)<input value={occNoteDraft} onChange={e=>setOccNoteDraft(e.target.value)} placeholder="o que foi verificado/decidido"/></label>
     <button className="primary" disabled={occPatchBusy} onClick={()=>patchOccurrence(o.id,{status:occStatusDraft,responsible:occResponsibleDraft,...(occNoteDraft.trim()?{note:occNoteDraft.trim()}:{})})}>{occPatchBusy?"Salvando…":"Salvar status/responsável"}</button>
    </div>
+   {onInvestigateCost&&<button className="secondary" style={{marginTop:4}} onClick={()=>onInvestigateCost({blingProductId:"",sku:o.sku,productName:o.product_name,occurrenceDedupKey:o.dedup_key,occurrenceId:o.id})}>Investigar e corrigir custo →</button>}
    {(o.channel.toLowerCase().includes("shopee")||o.channel.toLowerCase().includes("mercado"))&&<div style={{marginTop:14}}>
     <button className="secondary" disabled={simBusy} onClick={()=>simulatePrice(o)}>{simBusy?"Simulando…":"Simular reajuste de preço"}</button>
     {simResult&&(simResult.limitation||simResult.error?<p className="rentab-diagnosis">{simResult.error}</p>:<div className="line"><span>Preço líquido simulado (estimativa, não garantia)</span><b>{money(simResult.salePrice||0)}</b></div>)}

@@ -439,7 +439,37 @@
 .margin-pill.abaixo_ideal{background:#fff0cc;color:#835000}
 .margin-pill.negativa{background:#fbe4e6;color:#9f2028}
 
-@media(max-width:1100px){.rentab-risk-grid{grid-template-columns:repeat(3,1fr)}.rentab-grid{grid-template-columns:1fr}}
+/* Gestão de Suprimentos (FG-GESTAO-SUPRIMENTOS Sprint 01) — mesmo padrão .returns-v2-*
+   já repetido em .rentab-area (ver comentário acima): escopado em .suprim-area, nunca edita
+   as classes-base compartilhadas (.cmv-kpis/.cmv-filters/.cmv-columns/.tab). */
+.suprim-hero{display:flex;align-items:center;gap:16px;background:linear-gradient(115deg,#0b192c,#123454 70%,#0a4b7b);color:#fff;border-radius:14px;padding:16px 20px;margin-bottom:12px}
+.suprim-hero-icon{width:40px;height:40px;border-radius:11px;background:#ffffff1a;display:grid;place-items:center;flex:none}
+.suprim-hero-num{font-size:49px;line-height:1;font-weight:800;color:#ffcf68;letter-spacing:-2px;flex:none}
+.suprim-hero-text{flex:1}
+.suprim-hero-text h2{margin:0;font-size:18px;letter-spacing:-.02em}
+.suprim-hero-text p{margin:3px 0 0;font-size:11px;color:#c3d4e8}
+.suprim-area .cmv-kpis span{font-size:11px;font-weight:500;letter-spacing:0;color:var(--muted);text-transform:none}
+.suprim-area .cmv-kpis strong{font-size:22px}
+.suprim-area .cmv-kpis small{font-size:11px}
+.suprim-area .tab.active{background:#0866d9;border-color:#0866d9}
+.suprim-area .cmv-filters input,.suprim-area .cmv-filters select{height:42px;font-size:13px}
+.suprim-area .cmv-columns{background:#fff}
+.suprim-area .cmv-columns span{font-size:10px;font-weight:800;color:var(--muted);letter-spacing:.03em}
+.suprim-area .cmv-table{font-variant-numeric:tabular-nums}
+.suprim-subnav{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.suprim-grid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(300px,1fr);gap:14px;align-items:start}
+.suprim-area .detail{padding:16px}
+.suprim-area .detail h2{font-size:17px;margin:0 0 4px}
+.suprim-area .detail .metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
+.suprim-area .detail .metrics div{background:var(--soft);padding:10px;border-radius:8px}
+.suprim-area .detail .metrics small{display:block;color:var(--muted)}
+.suprim-area .detail .metrics strong{font-size:15px}
+.suprim-area .detail .line{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border);gap:10px;font-size:11px}
+.suprim-area .detail .note{background:#fff6e5;border:1px solid #f1d9a3;border-radius:8px;padding:11px;margin:12px 0;color:#7c4a00;font-size:11px}
+.suprim-back-link{border:0;background:transparent;color:#1265b3;font-size:11px;font-weight:700;padding:0;margin-bottom:10px;cursor:pointer}
+
+@media(max-width:1100px){.rentab-risk-grid{grid-template-columns:repeat(3,1fr)}.rentab-grid{grid-template-columns:1fr}.suprim-grid{grid-template-columns:1fr}}
+@media(max-width:700px){.suprim-hero{flex-wrap:wrap}.suprim-hero-num{font-size:34px}}
 @media(max-width:700px){
  .rentab-hero{flex-wrap:wrap}
  .rentab-hero-num{font-size:34px}

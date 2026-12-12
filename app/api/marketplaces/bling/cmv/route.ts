@@ -7,6 +7,7 @@ import {logAudit} from "../../../../../lib/audit";
 import {fetchAllRows,getSupabase} from "../../../../../lib/supabase";
 import {getRuntimeDb} from "../../../../../db/runtime";
 import {costConfidence,marginStatusOf,marginConfidenceOf,consolidateBySkuChannel,classifySourceStatus,costCoverageOf,requestedWithinSyncedWindow} from "../../../../../lib/cmv-client";
+import {currentCorrectionFor,type CostCorrection} from "../../../../../lib/cost-corrections";
 
 type AnyRecord=Record<string,unknown>;
 const record=(v:unknown):AnyRecord=>v&&typeof v==="object"&&!Array.isArray(v)?v as AnyRecord:{};
@@ -246,17 +247,32 @@ export async function loadCmvItems(filters:CmvQueryFilters):Promise<{rows:(CmvSa
  const orderRevenue=new Map<string,number>();
  for(const row of rows)orderRevenue.set(row.sale_id,(orderRevenue.get(row.sale_id)||0)+num(row.revenue));
 
+ // Gestão de Custos (FG-GESTAO-SUPRIMENTOS Sprint 01): uma correção manual de custo
+ // (lib/cost-corrections.ts, tabela interna cost_corrections — nunca escreve no Bling)
+ // substitui o custo bruto do Bling SÓ dentro da janela de validade da própria correção,
+ // nunca retroativa/indiscriminadamente pro histórico inteiro. Isso recalcula CMV, margem,
+ // costConfidence e todos os agregados que dependem de `items` (ordersTotals, products,
+ // productsByChannel, costCoverage, riskCounts) a partir da mesma única fonte.
+ const productIds=[...new Set(rows.map(r=>r.product_id).filter(Boolean))];
+ const correctionRows=productIds.length?await fetchAllRows<{bling_product_id:string;valid_from:string;valid_to:string|null;corrected_cost:number;created_at:string}>((from_,to_)=>
+  supabase.from("cost_corrections").select("bling_product_id,valid_from,valid_to,corrected_cost,created_at").in("bling_product_id",productIds).range(from_,to_)
+ ):[];
+ const corrections:CostCorrection[]=correctionRows.map(c=>({id:0,blingProductId:c.bling_product_id,sku:"",productName:"",classification:"inconsistente",previousCost:null,correctedCost:c.corrected_cost,evidence:"",validFrom:c.valid_from,validTo:c.valid_to,sourceOccurrenceDedupKey:null,superseded:false,createdBy:"",createdAt:c.created_at}));
+ const correctionsForRow=(productId:string,saleDate:string)=>currentCorrectionFor(corrections,productId,saleDate);
+
  const items=rows.map(row=>{
   const totalRevenue=orderRevenue.get(row.sale_id)||0,share=totalRevenue?num(row.revenue)/totalRevenue:0;
   const commission=num(row.commission)*share,freight=num(row.freight_cost)*share,discount=num(row.other_fees)*share;
   const cfg=marginFor(row.channel),tax=num(row.revenue)*(num(cfg.tax_rate)/100);
+  const correction=correctionsForRow(row.product_id,row.sale_date);
+  const resolvedCost=correction?correction.correctedCost:num(row.cost),costWasCorrected=correction!==null;
   // "Repasse" precisa bater exatamente com o valor que o Mercado Livre/Shopee realmente
   // depositam (pra servir de conferência contra a tela deles) — o imposto não é descontado
   // por nenhuma das duas plataformas, é uma obrigação própria do vendedor, então só entra
   // no cálculo de "Resultado" (lucro real), nunca no "Repasse".
-  const cmv=num(row.quantity)*num(row.cost),netPayout=num(row.revenue)-commission-freight-discount,result=netPayout-tax-cmv;
+  const cmv=num(row.quantity)*resolvedCost,netPayout=num(row.revenue)-commission-freight-discount,result=netPayout-tax-cmv;
   const margin=row.revenue?result/row.revenue*100:0;
-  const confidence=costConfidence(num(row.cost),Boolean(row.cost_estimated));
+  const confidence=costConfidence(resolvedCost,costWasCorrected?false:Boolean(row.cost_estimated));
   const marginStatus=marginStatusOf(margin,{margin_min:num(cfg.margin_min),margin_ideal:num(cfg.margin_ideal)},confidence);
   const feesPending=commission===0&&freight===0&&/shopee/i.test(row.channel);
   const marginConfidence=marginConfidenceOf(confidence,feesPending);

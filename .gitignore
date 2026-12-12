@@ -50,3 +50,6 @@ next-env.d.ts
 /OS-da-Empresa/
 # Local homologation data (never commit store data)
 .pilot/
+
+# supabase CLI local cache (version-check marker, nao e artefato de projeto)
+/supabase/.temp/
