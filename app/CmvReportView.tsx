@@ -541,7 +541,7 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
    <div className="note"><b>Diagnóstico (hipótese — confiança: {o.diagnosis_confidence})</b><br/>{o.diagnosis}</div>
    <div className="note"><b>Ação sugerida</b><br/>{o.suggested_action}</div>
    {o.evidence?.length>0&&<div className="line" style={{display:"block"}}><b>Evidências</b>{o.evidence.map((e,i)=><div className="line" key={i}><span>{e.label}</span><b>{e.value}</b></div>)}</div>}
-   <div className="margin-form" style={{marginTop:12}}>
+   <div className="margin-form rentab-occ-form" style={{marginTop:12}}>
     <label>Status<select value={occStatusDraft} onChange={e=>setOccStatusDraft(e.target.value)}>{Object.entries(occStatusLabel).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
     <label>Responsável<input value={occResponsibleDraft} onChange={e=>setOccResponsibleDraft(e.target.value)} placeholder="nome de quem está investigando"/></label>
     <label>Nota (opcional, vai pro histórico)<input value={occNoteDraft} onChange={e=>setOccNoteDraft(e.target.value)} placeholder="o que foi verificado/decidido"/></label>
