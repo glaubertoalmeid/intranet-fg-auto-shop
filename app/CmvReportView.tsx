@@ -29,7 +29,7 @@ type MarginConfig={channel:string;tax_rate:number;margin_min:number;margin_ideal
 const pricingMethodLabel:Record<PricingMethod,string>={contribution_margin:"Margem de contribuição",markup_cost:"Markup sobre custo"};
 type Dre={receitaBruta:number;impostosVendas:number;receitaLiquida:number;cmv:number;lucroBruto:number;comissaoFrete:number;despesasOperacionais:number;resultadoOperacional:number;receitasFinanceiras:number;despesasFinanceiras:number;resultadoFinanceiro:number;resultadoAntesNaoOp:number;receitasNaoOperacionais:number;despesasNaoOperacionais:number;resultadoNaoOperacional:number;resultadoAntesImpostoLucro:number;impostosSobreLucro:number;lucroLiquido:number;margemLiquida:number;categorias:{linha:string;categoria:string;total:number}[];semCategoria:{count:number;total:number};foraDre:number;totalLancamentosDespesas:number};
 type View="visao_geral"|"pedidos"|"produtos"|"alertas"|"dre"|"regras";
-type QuickFilter="todos"|"negativa_confirmada"|"negativa_provisoria"|"abaixo_piso"|"abaixo_ideal"|"custo_desconhecido"|"taxa_pendente";
+type QuickFilter="todos"|"negativa_confirmada"|"negativa_provisoria"|"abaixo_piso"|"abaixo_ideal"|"custo_ausente"|"custo_estimado"|"taxa_pendente";
 const money=(v:number)=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(v);
 const pct=(v:number)=>`${(v||0).toFixed(1).replace(".",",")}%`;
 const dt=(v:string|null)=>v?new Date(v).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
@@ -390,7 +390,13 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
    case "negativa_provisoria":return isProvisionalLoss(o);
    case "abaixo_piso":return o.marginStatus==="abaixo_piso";
    case "abaixo_ideal":return o.marginStatus==="abaixo_ideal";
-   case "custo_desconhecido":return o.costConfidence!=="confirmado";
+   // Correção (bug reportado em produção): "custo_desconhecido" misturava custo ausente
+   // (sem NENHUM valor confiável, cost<=0) com custo estimado (valor preenchido, só não é o
+   // registrado na própria venda) sob um único filtro — por isso itens com custo preenchido
+   // apareciam ao filtrar "custo desconhecido". Agora são dois filtros estritos, no mesmo
+   // critério já usado por lib/cmv-intelligence.ts (custo_ausente/custo_estimado).
+   case "custo_ausente":return o.costConfidence==="ausente";
+   case "custo_estimado":return o.costConfidence==="estimado";
    case "taxa_pendente":return o.feesPending;
    default:return true;
   }
@@ -413,7 +419,8 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
   negativaProvisoria:items.filter(isProvisionalLoss).length,
   abaixoPiso:items.filter(o=>o.marginStatus==="abaixo_piso").length,
   abaixoIdeal:items.filter(o=>o.marginStatus==="abaixo_ideal").length,
-  custoDesconhecido:items.filter(o=>o.costConfidence!=="confirmado").length,
+  custoAusente:items.filter(o=>o.costConfidence==="ausente").length,
+  custoEstimado:items.filter(o=>o.costConfidence==="estimado").length,
   taxaPendente:items.filter(o=>o.feesPending).length,
  };
  const filteredItems=sortRows(items.filter(o=>matchesQuickFilter(o,quickFilter)),itemSort as {key:string;dir:number});
@@ -473,7 +480,7 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
    <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("negativa_provisoria")}><KpiIcon name="negativa"/><span>Margem negativa provisória</span><strong>{riskCounts.negativaProvisoria}</strong><small>pode deixar de ser negativa quando o dado pendente chegar</small></button>
    <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("abaixo_piso")}><KpiIcon name="piso"/><span>Abaixo do piso</span><strong>{riskCounts.abaixoPiso}</strong></button>
    <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("abaixo_ideal")}><KpiIcon name="ideal"/><span>Abaixo da meta ideal</span><strong>{riskCounts.abaixoIdeal}</strong></button>
-   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("custo_desconhecido")}><KpiIcon name="custo"/><span>Custos ausentes/desconhecidos</span><strong>{riskCounts.custoDesconhecido}</strong></button>
+   <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("custo_ausente")}><KpiIcon name="custo"/><span>Custos ausentes</span><strong>{riskCounts.custoAusente}</strong><small>sem nenhum custo confiável — margem calculada não é válida</small></button>
    <button className="panel rentab-kpi-tile risk" onClick={()=>goToRisk("taxa_pendente")}><KpiIcon name="taxa"/><span>Taxas pendentes</span><strong>{riskCounts.taxaPendente}</strong></button>
    <article className="panel rentab-kpi-tile risk disabled"><KpiIcon name="repasse_div"/><span>Repasses divergentes</span><strong>—</strong><small>requer conciliação bancária (Entrega 3)</small></article>
   </div></section>
@@ -488,10 +495,10 @@ export default function CmvReportView({isMaster}:{isMaster:boolean}){
    </div>;})}
   </div></section>
  </>:view==="pedidos"?<>
-  <section className="cmv-kpis">{[["Faturamento total",ordersTotals.revenue,"money"],["Total de pedidos",ordersTotals.orderCount,"int"],["Ticket médio",ordersTotals.ticketMedio,"money"],["Repasse líquido",ordersTotals.netPayout,"money"],["Resultado",ordersTotals.result,"money"],["Margem",ordersTotals.margin,"pct"]].map(([label,value,kind])=><article className="panel" key={String(label)}><span>{label}</span><strong>{kind==="pct"?pct(Number(value)):kind==="int"?Number(value):money(Number(value))}</strong></article>)}</section>
+  <section className="cmv-kpis">{[["Faturamento total",ordersTotals.revenue,"money",false],["Total de pedidos",ordersTotals.orderCount,"int",false],["Ticket médio",ordersTotals.ticketMedio,"money",false],["Repasse líquido",ordersTotals.netPayout,"money",false],["Resultado",ordersTotals.result,"money",true],["Margem",ordersTotals.margin,"pct",true]].map(([label,value,kind,sensitive])=><article className="panel" key={String(label)}><span>{label}</span><strong>{kind==="pct"?pct(Number(value)):kind==="int"?Number(value):money(Number(value))}</strong>{sensitive&&aggregatesProvisional&&<small className="rentab-diagnosis">inclui item(ns) com custo/taxa não confirmados — incompleto, não é lucro confirmado</small>}</article>)}</section>
   {pendingShopee&&<div className="form-error cmv-error">Há itens Shopee sem comissão/frete ainda — clique em "⚙ Sincronização → ↻ Taxas Shopee" para completar (o Bling não traz esse dado pra Shopee, só pro Mercado Livre).</div>}
   <div className="rentab-chip-row">
-   {([["todos","Todos"],["negativa_confirmada","Prejuízo confirmado"],["negativa_provisoria","Negativa provisória"],["abaixo_piso","Abaixo do piso"],["abaixo_ideal","Abaixo da meta ideal"],["custo_desconhecido","Custo desconhecido"],["taxa_pendente","Taxa pendente"]] as [QuickFilter,string][]).map(([key,label])=><button key={key} className={quickFilter===key?"rentab-chip active":"rentab-chip"} onClick={()=>setQuickFilter(key)}>{label}</button>)}
+   {([["todos","Todos"],["negativa_confirmada","Prejuízo confirmado"],["negativa_provisoria","Negativa provisória"],["abaixo_piso","Abaixo do piso"],["abaixo_ideal","Abaixo da meta ideal"],["custo_ausente","Custo ausente"],["custo_estimado","Custo estimado"],["taxa_pendente","Taxa pendente"]] as [QuickFilter,string][]).map(([key,label])=><button key={key} className={quickFilter===key?"rentab-chip active":"rentab-chip"} onClick={()=>setQuickFilter(key)}>{label}</button>)}
   </div>
   <div className="rentab-grid">
   <section className="panel cmv-table"><div className="table-head"><strong>Comissão, frete, imposto e repasse por item vendido</strong><span> · {filteredItems.length} registro(s)</span></div><div className="cmv-columns items-columns rentab-sortable-head">{([["product_name","Produto / SKU"],["channel_order_ref","Pedido"],["channel","Canal"],["quantity","Qtd."],["revenue","Total"],["cost","Custo"],["commission","Comissão"],["freight","Frete"],["discount","Desconto"],["tax","Imposto"],["netPayout","Repasse"],["result","Resultado"]] as [keyof Item,string][]).map(([key,label])=><span key={key} onClick={()=>toggleItemSort(key)}>{label}{itemSort.key===key?(itemSort.dir===1?" ▲":" ▼"):""}</span>)}</div>{filteredItems.length?<div className="rentab-card-rows">{filteredItems.map(o=><div className={itemKey(o)===selectedItemKey||(!selectedItemKey&&o===filteredItems[0])?"cmv-columns items-columns dark-cells rentab-row-sel":"cmv-columns items-columns dark-cells"} key={itemKey(o)} onClick={()=>setSelectedItemKey(itemKey(o))}><span data-label="Produto/SKU"><strong>{o.product_name}</strong><small>{o.sku||"Sem SKU"}</small></span><span data-label="Pedido"><strong>{o.channel_order_ref&&o.channel_order_ref!=="-"?o.channel_order_ref:o.sale_id}</strong><small>{o.sale_date}</small></span><span data-label="Canal"><ChannelTag channel={o.channel}/>{o.feesPending&&<small className="cmv-pending"> · taxa pendente</small>}</span><span data-label="Qtd.">{o.quantity}</span><span data-label="Total">{money(o.revenue)}</span><span data-label="Custo">{money(o.cost)}</span><span data-label="Comissão">{money(o.commission)}</span><span data-label="Frete">{money(o.freight)}</span><span data-label="Desconto">{money(o.discount)}</span><span data-label="Imposto">{money(o.tax)}</span><span data-label="Repasse">{money(o.netPayout)}</span><span data-label="Resultado"><strong>{money(o.result)}</strong><small className={`margin-pill ${o.marginStatus}`}>{o.marginStatus==="desconhecida"?"desconhecida":pct(o.margin)}</small>{o.marginConfidence==="provisoria"&&<small className="rentab-provisional">provisória</small>}</span></div>)}</div>:<div className="cmv-empty"><span>▥</span><strong>{items.length?"Nenhum item corresponde a este filtro":status?.connected?"Pronto para a primeira sincronização":"Nenhuma venda carregada"}</strong><p>{items.length?"Clique em \"Todos\" para limpar o filtro rápido acima.":status?.connected?"Clique em Sincronizar vendas para importar os dados do Bling.":"Configure e autorize o Bling para calcular CMV e margem."}</p></div>}</section>
