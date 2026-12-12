@@ -225,20 +225,21 @@ function CostManagementTab({costFocus,onReturnToOccurrence}:{costFocus:CostFocus
  const [form,setForm]=useState({classification:"ausente",correctedCost:"",evidence:"",validFrom:todayIso(),validTo:""});
  const [saving,setSaving]=useState(false);
  const [notice,setNotice]=useState(""),[error,setError]=useState("");
+ const [searchError,setSearchError]=useState("");
  const [nfeNotes,setNfeNotes]=useState<NfeNote[]>([]);
  const [nfeLoading,setNfeLoading]=useState(false);
  const [nfeError,setNfeError]=useState("");
 
  async function search(query:string,focus?:{blingProductId:string;sku:string}){
-  if(query.trim().length<2){setResults([]);return}
-  setLoading(true);
+  if(query.trim().length<2){setResults([]);setSearchError("");return}
+  setLoading(true);setSearchError("");
   try{
    const r=await fetch(`/api/cost-corrections?q=${encodeURIComponent(query.trim())}`);
-   if(r.ok){
-    const d=await r.json(),products=d.products||[];
-    setResults(products);
-    if(focus){const match=products.find((p:CostProduct)=>(focus.blingProductId&&p.blingProductId===focus.blingProductId)||(focus.sku&&p.sku===focus.sku));if(match)selectProduct(match)}
-   }
+   const d=await r.json().catch(()=>({}));
+   if(!r.ok){setResults([]);setSearchError(d.error||"Não foi possível buscar. Tente novamente.");return}
+   const products=d.products||[];
+   setResults(products);
+   if(focus){const match=products.find((p:CostProduct)=>(focus.blingProductId&&p.blingProductId===focus.blingProductId)||(focus.sku&&p.sku===focus.sku));if(match)selectProduct(match)}
   }finally{setLoading(false)}
  }
  useEffect(()=>{const t=setTimeout(()=>search(q),300);return()=>clearTimeout(t)},[q]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -287,7 +288,7 @@ function CostManagementTab({costFocus,onReturnToOccurrence}:{costFocus:CostFocus
     <label>Buscar por SKU, código Bling ou nome<input value={q} onChange={e=>setQ(e.target.value)} placeholder="Ex.: 123456 ou nome do produto"/></label>
    </div>
    {loading?<div className="loading">Buscando…</div>:
-   !results.length?<div className="cmv-empty"><span>▥</span><strong>{q.trim().length<2?"Digite ao menos 2 caracteres":"Nenhum produto encontrado"}</strong><p>Busque por SKU, código do produto no Bling ou parte do nome.</p></div>:
+   !results.length?<div className="cmv-empty"><span>{searchError?"✕":"▥"}</span><strong>{searchError?"Não foi possível buscar":q.trim().length<2?"Digite ao menos 2 caracteres":"Nenhum produto encontrado"}</strong><p>{searchError||"Busque por SKU, código do produto no Bling ou parte do nome."}</p></div>:
    <div className="cmv-columns" style={{gridTemplateColumns:"1.6fr .8fr .8fr 1fr"}}><span>Produto</span><span>Custo Bling</span><span>Custo corrigido</span><span>Classificação</span></div>}
    {results.length>0&&<div className="rentab-card-rows">{results.map(p=>
     <div key={p.id} className={selected?.id===p.id?"cmv-columns dark-cells rentab-row-sel":"cmv-columns dark-cells"} style={{gridTemplateColumns:"1.6fr .8fr .8fr 1fr",cursor:"pointer"}} onClick={()=>selectProduct(p)}>

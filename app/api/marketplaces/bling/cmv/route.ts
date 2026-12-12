@@ -253,10 +253,15 @@ export async function loadCmvItems(filters:CmvQueryFilters):Promise<{rows:(CmvSa
  // nunca retroativa/indiscriminadamente pro histórico inteiro. Isso recalcula CMV, margem,
  // costConfidence e todos os agregados que dependem de `items` (ordersTotals, products,
  // productsByChannel, costCoverage, riskCounts) a partir da mesma única fonte.
+ // A tabela cost_corrections só existe depois que a migração for aplicada em produção
+ // (autorização separada de Glauber — ver supabase/migrations/20261212000000_cost_corrections.sql).
+ // Até lá (e em qualquer outra falha pontual do Supabase aqui), o relatório inteiro de
+ // Rentabilidade não pode parar de funcionar por causa de um recurso complementar — por
+ // isso nunca propaga erro, só segue sem nenhuma correção aplicada.
  const productIds=[...new Set(rows.map(r=>r.product_id).filter(Boolean))];
  const correctionRows=productIds.length?await fetchAllRows<{bling_product_id:string;valid_from:string;valid_to:string|null;corrected_cost:number;created_at:string}>((from_,to_)=>
   supabase.from("cost_corrections").select("bling_product_id,valid_from,valid_to,corrected_cost,created_at").in("bling_product_id",productIds).range(from_,to_)
- ):[];
+ ).catch(()=>[]):[];
  const corrections:CostCorrection[]=correctionRows.map(c=>({id:0,blingProductId:c.bling_product_id,sku:"",productName:"",classification:"inconsistente",previousCost:null,correctedCost:c.corrected_cost,evidence:"",validFrom:c.valid_from,validTo:c.valid_to,sourceOccurrenceDedupKey:null,superseded:false,createdBy:"",createdAt:c.created_at}));
  const correctionsForRow=(productId:string,saleDate:string)=>currentCorrectionFor(corrections,productId,saleDate);
 
