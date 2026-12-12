@@ -1,8 +1,10 @@
 "use client";
-import {FormEvent,useEffect,useState} from "react";
+import {FormEvent,useEffect,useRef,useState} from "react";
+import * as XLSX from "xlsx";
 import ProductsView from "./ProductsView";
 import PurchasingView from "./PurchasingView";
 import {Icon} from "../lib/icons";
+import {effectiveMarkup,projectedContributionMarginPct} from "../lib/pricing-policy";
 
 export type CostFocus={blingProductId:string;sku:string;productName:string;occurrenceDedupKey?:string|null;occurrenceId?:number|null};
 export type SupplyTab="visao_geral"|"produtos"|"estoque"|"custos"|"compras"|"fornecedores";
@@ -23,11 +25,25 @@ export default function SupplyManagementView({openProductId,initialTab,costFocus
   <header className="cmv-head"><div><p className="eyebrow">GESTÃO DE SUPRIMENTOS</p><h1>Produtos, estoque, custos e compras</h1><p>Catálogo, estoque, correção de custos, reposição e fornecedores num só lugar.</p></div></header>
   <nav className="purchasing-tabs suprim-subnav">{TABS.map(([key,label])=><button key={key} className={tab===key?"tab active":"tab"} onClick={()=>setTab(key)}>{label}</button>)}</nav>
   {tab==="visao_geral"&&<OverviewTab onNavigate={setTab}/>}
-  {tab==="produtos"&&<ProductsView openProductId={openProductId}/>}
+  {tab==="produtos"&&<ProductsTab openProductId={openProductId}/>}
   {tab==="estoque"&&<StockTab/>}
   {tab==="custos"&&<CostManagementTab costFocus={costFocus||null} onReturnToOccurrence={onReturnToOccurrence}/>}
   {tab==="compras"&&<PurchasingView/>}
   {tab==="fornecedores"&&<SuppliersTab/>}
+ </div>;
+}
+
+/** Aba Produtos — ProductsView fica intocado (catálogo/estoque unitário, nenhuma auditoria
+ *  nova nele); a Edição de preços em massa pelo Excel (OS seção 5) é uma funcionalidade
+ *  independente, só de leitura/simulação, que entra aqui como uma segunda sub-aba. */
+function ProductsTab({openProductId}:{openProductId?:number|null}){
+ const [sub,setSub]=useState<"catalogo"|"precos_excel">("catalogo");
+ return <div>
+  <nav className="purchasing-tabs" style={{marginBottom:12}}>
+   <button className={sub==="catalogo"?"tab active":"tab"} onClick={()=>setSub("catalogo")}>Catálogo</button>
+   <button className={sub==="precos_excel"?"tab active":"tab"} onClick={()=>setSub("precos_excel")}>Preços em massa (Excel)</button>
+  </nav>
+  {sub==="catalogo"?<ProductsView openProductId={openProductId}/>:<BulkPriceExcelTab/>}
  </div>;
 }
 
@@ -321,5 +337,169 @@ function CostManagementTab({costFocus,onReturnToOccurrence}:{costFocus:CostFocus
    </>}
    </div>
   </section>
+ </div>;
+}
+
+type ChannelPolicy={channel:string;pricingMethod:string;marginMin:number;marginIdeal:number;markupIdeal:number|null;taxRate:number};
+type PriceSheetRow={blingProductId:string;sku:string;name:string;brand:string;cost:number;currentPrice:number|null;saleCount30d:number;newPrice:number|null};
+type ImportHistory={id:number;channel:string;sku_count:number;divergence_count:number;notes:string;created_by:string;created_at:string};
+type RowSimulation={status:"sem_preco_novo"|"ok"|"abaixo_ideal"|"abaixo_minimo"|"indefinido";metricLabel:string;metricValue:number|null};
+
+function simulateRow(row:PriceSheetRow,policy:ChannelPolicy,observedFeeRate:number|null):RowSimulation{
+ if(row.newPrice==null||row.newPrice<=0)return {status:"sem_preco_novo",metricLabel:"—",metricValue:null};
+ if(!(row.cost>0))return {status:"indefinido",metricLabel:"custo ausente",metricValue:null};
+ if(policy.pricingMethod==="markup_cost"){
+  const markup=effectiveMarkup(row.newPrice,row.cost);
+  if(markup==null)return {status:"indefinido",metricLabel:"—",metricValue:null};
+  const requiredMarkup=1+(policy.markupIdeal||0)/100;
+  return {status:markup+1e-6<requiredMarkup?"abaixo_ideal":"ok",metricLabel:`markup ${markup.toFixed(2)}x`,metricValue:markup};
+ }
+ const rates={commissionRate:observedFeeRate??0,freightRate:0,otherFeesRate:0,taxRate:policy.taxRate/100};
+ const marginPct=projectedContributionMarginPct(row.newPrice,row.cost,rates);
+ if(marginPct==null)return {status:"indefinido",metricLabel:"—",metricValue:null};
+ const status=marginPct+1e-6<policy.marginMin?"abaixo_minimo":marginPct+1e-6<policy.marginIdeal?"abaixo_ideal":"ok";
+ return {status,metricLabel:`margem contrib. ${marginPct.toFixed(1)}%`,metricValue:marginPct};
+}
+
+const simStatusLabel:Record<RowSimulation["status"],string>={sem_preco_novo:"sem preço novo",ok:"dentro da política",abaixo_ideal:"abaixo do ideal",abaixo_minimo:"abaixo do mínimo",indefinido:"não calculável"};
+
+/** Edição de preços em massa pelo Excel (OS Sprint 01, seção 5) — exporta a planilha,
+ *  recebe de volta com a coluna "Preço novo" preenchida, valida SKU a SKU, compara com o
+ *  preço médio praticado (30d) e simula a política comercial vigente (seção 6, só leitura,
+ *  nunca reconfigurada aqui). Nada é enviado a nenhum sistema externo nesta entrega — é
+ *  comparação/simulação dentro da intranet; aplicação comercial depende de autorização futura. */
+function BulkPriceExcelTab(){
+ const [channels,setChannels]=useState<ChannelPolicy[]>([]);
+ const [channel,setChannel]=useState("");
+ const [policy,setPolicy]=useState<ChannelPolicy|null>(null);
+ const [observedFeeRate,setObservedFeeRate]=useState<number|null>(null);
+ const [rows,setRows]=useState<PriceSheetRow[]>([]);
+ const [history,setHistory]=useState<ImportHistory[]>([]);
+ const [loading,setLoading]=useState(true);
+ const [error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [importWarnings,setImportWarnings]=useState<string[]>([]);
+ const [saving,setSaving]=useState(false);
+ const fileInputRef=useRef<HTMLInputElement>(null);
+
+ useEffect(()=>{(async()=>{
+  const r=await fetch("/api/products/price-sheet");
+  if(r.ok){const d=await r.json();setChannels(d.channels||[])}
+  setLoading(false);
+ })()},[]);
+
+ async function loadChannel(ch:string){
+  setChannel(ch);setError("");setNotice("");setImportWarnings([]);
+  if(!ch){setRows([]);setPolicy(null);setHistory([]);return}
+  setLoading(true);
+  try{
+   const [sheetRes,productsRes]=await Promise.all([
+    fetch(`/api/products/price-sheet?channel=${encodeURIComponent(ch)}`).then(r=>r.json()),
+    fetch("/api/products").then(r=>r.ok?r.json():null),
+   ]);
+   if(sheetRes.error)throw new Error(sheetRes.error);
+   setPolicy(sheetRes.policy);setObservedFeeRate(sheetRes.observedVariableFeeRate??null);setHistory(sheetRes.history||[]);
+   const practiced=(sheetRes.practicedPrices||{}) as Record<string,{currentPrice:number|null;saleCount30d:number}>;
+   type ProductRow={bling_product_id:string;sku:string;name:string;brand:string;cost:number};
+   const products=(productsRes?.products||[]) as ProductRow[];
+   setRows(products.map(p=>{const pr=practiced[p.bling_product_id];return{blingProductId:p.bling_product_id,sku:p.sku||"",name:p.name,brand:p.brand||"",cost:Number(p.cost)||0,currentPrice:pr?.currentPrice??null,saleCount30d:pr?.saleCount30d??0,newPrice:null}}));
+  }catch(err){setError(err instanceof Error?err.message:"Não foi possível carregar a planilha.");setRows([])}
+  finally{setLoading(false)}
+ }
+
+ function exportExcel(){
+  const data=rows.map(r=>({"SKU":r.sku,"Produto":r.name,"Marca":r.brand,"Custo (Bling)":Number(r.cost.toFixed(2)),[`Preço médio praticado (30d) — ${channel}`]:r.currentPrice!=null?Number(r.currentPrice.toFixed(2)):"","Vendas (30d)":r.saleCount30d,"Preço novo":""}));
+  const ws=XLSX.utils.json_to_sheet(data);
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,"Preços");
+  XLSX.writeFile(wb,`precos-${channel.replace(/[^a-z0-9]+/gi,"_")}-${new Date().toISOString().slice(0,10)}.xlsx`);
+ }
+
+ async function importExcel(e:React.ChangeEvent<HTMLInputElement>){
+  const file=e.target.files?.[0];
+  if(fileInputRef.current)fileInputRef.current.value="";
+  if(!file)return;
+  setError("");setNotice("");
+  const warnings:string[]=[];
+  try{
+   const buffer=await file.arrayBuffer();
+   const wb=XLSX.read(buffer,{type:"array"});
+   const ws=wb.Sheets[wb.SheetNames[0]];
+   const parsed=XLSX.utils.sheet_to_json<Record<string,unknown>>(ws,{defval:""});
+   const bySku=new Map(rows.map(r=>[r.sku.trim().toLowerCase(),r]));
+   let matched=0;
+   const updated=rows.map(r=>({...r}));
+   const updatedBySku=new Map(updated.map(r=>[r.sku.trim().toLowerCase(),r]));
+   for(const line of parsed){
+    const sku=String(line["SKU"]??"").trim();
+    if(!sku)continue;
+    const row=updatedBySku.get(sku.toLowerCase())||bySku.get(sku.toLowerCase());
+    if(!row){warnings.push(`SKU "${sku}" não encontrado no catálogo deste canal — ignorado.`);continue}
+    const raw=line["Preço novo"];
+    const value=typeof raw==="number"?raw:Number(String(raw).replace(",","."));
+    if(raw===""||raw==null)continue;
+    if(!Number.isFinite(value)||value<=0){warnings.push(`SKU "${sku}": preço novo inválido ("${raw}") — ignorado.`);continue}
+    row.newPrice=value;matched++;
+   }
+   setRows(updated);
+   setImportWarnings(warnings);
+   setNotice(`${matched} SKU(s) com preço novo importado${warnings.length?` · ${warnings.length} alerta(s)`:""}.`);
+  }catch{
+   setError("Não foi possível ler a planilha. Confirme que é um .xlsx exportado por esta tela.");
+  }
+ }
+
+ async function saveHistory(){
+  const withNewPrice=rows.filter(r=>r.newPrice!=null);
+  if(!policy||!withNewPrice.length)return;
+  const divergenceCount=withNewPrice.filter(r=>{const s=simulateRow(r,policy,observedFeeRate);return s.status==="abaixo_ideal"||s.status==="abaixo_minimo"}).length;
+  setSaving(true);
+  try{
+   const r=await fetch("/api/products/price-sheet",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({channel,skuCount:withNewPrice.length,divergenceCount,notes:`Importação simulada — ${withNewPrice.length} SKU(s), ${divergenceCount} divergência(s) de política comercial.`})});
+   const d=await r.json();
+   if(!r.ok)throw new Error(d.error||"Não foi possível registrar o histórico.");
+   setHistory(d.history||[]);
+   setNotice("Simulação registrada no histórico. Nenhum preço foi alterado em nenhum sistema — essa comparação é só interna.");
+  }catch(err){setError(err instanceof Error?err.message:"Não foi possível registrar o histórico.")}
+  finally{setSaving(false)}
+ }
+
+ const withNewPriceCount=rows.filter(r=>r.newPrice!=null).length;
+ const divergenceCount=policy?rows.filter(r=>{const s=simulateRow(r,policy,observedFeeRate);return s.status==="abaixo_ideal"||s.status==="abaixo_minimo"}).length:0;
+
+ return <div>
+  <section className="cmv-filters panel">
+   <label>Canal<select value={channel} onChange={e=>loadChannel(e.target.value)}><option value="">Selecione um canal configurado em Gestão de Rentabilidade</option>{channels.map(c=><option key={c.channel} value={c.channel}>{c.channel}</option>)}</select></label>
+   {policy&&<small style={{display:"block",marginTop:6}}>Política vigente: {policy.pricingMethod==="markup_cost"?`markup ideal ${policy.markupIdeal}% sobre o custo`:`margem de contribuição ideal ${policy.marginIdeal}% (mínima ${policy.marginMin}%)`}{policy.pricingMethod==="contribution_margin"&&observedFeeRate!=null&&<> · taxa variável média observada (30d): {(observedFeeRate*100).toFixed(1)}% — estimativa, não garantia</>}</small>}
+  </section>
+
+  {error&&<div className="form-error cmv-error">{error}</div>}
+  {notice&&<div className="connection-success cmv-error">{notice}</div>}
+  {importWarnings.length>0&&<div className="note" style={{margin:"0 0 14px"}}><b>Alertas da importação</b><br/>{importWarnings.slice(0,20).map((w,i)=><div key={i} className="rentab-diagnosis">{w}</div>)}{importWarnings.length>20&&<div className="rentab-diagnosis">+ {importWarnings.length-20} outro(s) alerta(s)…</div>}</div>}
+
+  {channel&&!loading&&<>
+   <div className="table-head" style={{border:0,padding:"0 0 14px",flexWrap:"wrap",gap:8}}>
+    <strong>{rows.length} produto(s)</strong><span> · {withNewPriceCount} com preço novo · {divergenceCount} divergência(s) de política</span>
+    <div style={{marginLeft:"auto",display:"flex",gap:8}}>
+     <button className="secondary" onClick={exportExcel} disabled={!rows.length}>⇩ Exportar Excel</button>
+     <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" style={{display:"none"}} onChange={importExcel}/>
+     <button className="secondary" onClick={()=>fileInputRef.current?.click()}>⇧ Importar planilha</button>
+     <button className="primary" disabled={!withNewPriceCount||saving} onClick={saveHistory}>{saving?"Registrando…":"Registrar no histórico"}</button>
+    </div>
+   </div>
+   <section className="panel cmv-table">
+    <div className="cmv-columns" style={{gridTemplateColumns:"1.6fr .8fr .8fr .8fr 1.2fr"}}><span>Produto</span><span>Custo</span><span>Preço atual (30d)</span><span>Preço novo</span><span>Simulação</span></div>
+    {rows.length?<div className="rentab-card-rows">{rows.map(r=>{const sim=policy?simulateRow(r,policy,observedFeeRate):null;return <div className="cmv-columns dark-cells" key={r.blingProductId} style={{gridTemplateColumns:"1.6fr .8fr .8fr .8fr 1.2fr"}}>
+     <span data-label="Produto"><strong>{r.name}</strong><small>{r.sku||"Sem SKU"} · {r.brand||"Sem marca"}</small></span>
+     <span data-label="Custo">{money(r.cost)}</span>
+     <span data-label="Preço atual">{r.currentPrice!=null?money(r.currentPrice):"—"}{r.saleCount30d>0&&<small> · {r.saleCount30d} venda(s)</small>}</span>
+     <span data-label="Preço novo">{r.newPrice!=null?money(r.newPrice):"—"}</span>
+     <span data-label="Simulação">{sim?<small className={`margin-pill ${sim.status==="ok"?"bom":sim.status==="abaixo_minimo"?"negativa":sim.status==="abaixo_ideal"?"abaixo_piso":"desconhecida"}`}>{simStatusLabel[sim.status]}</small>:"—"}{sim?.metricValue!=null&&<small> · {sim.metricLabel}</small>}</span>
+    </div>})}</div>:<div className="cmv-empty"><span>▥</span><strong>Nenhum produto</strong></div>}
+   </section>
+
+   {history.length>0&&<section className="panel" style={{marginTop:14}}><h3>Histórico de importações/simulações — {channel}</h3><div className="detail">{history.map(h=><div key={h.id} className="line"><span>{new Date(h.created_at).toLocaleString("pt-BR")} · {h.created_by||"—"}</span><b>{h.sku_count} SKU(s) · {h.divergence_count} divergência(s)</b></div>)}</div></section>}
+  </>}
+  {!channel&&!loading&&<div className="cmv-empty"><span>▥</span><strong>Selecione um canal pra começar</strong><p>A planilha usa a política comercial já configurada em Gestão de Rentabilidade (margem/markup ideal) — nada é alterado lá.</p></div>}
+  {loading&&<div className="loading">Carregando…</div>}
  </div>;
 }
