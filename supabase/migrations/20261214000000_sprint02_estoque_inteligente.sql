@@ -74,6 +74,7 @@ create table if not exists public.stock_intelligence_config (
   multiplicador_excesso numeric not null default 3 check (multiplicador_excesso > 1),
   cobertura_ruptura_dias numeric not null default 7 check (cobertura_ruptura_dias > 0),
   purchase_backfill_complete boolean not null default false,
+  purchase_backfill_cursor_to date,
   updated_by text not null default '',
   updated_at timestamptz not null default now()
 );
@@ -84,6 +85,9 @@ comment on table public.stock_intelligence_config is
 
 comment on column public.stock_intelligence_config.purchase_backfill_complete is
  'Estado OPERACIONAL (não configurável pela UI de limiares) — marca quando a recuperação histórica incremental de compras (lib/purchase-history.ts, ajuste da revisão de pré-implantação, item 1) já alcançou o piso de busca (ver PURCHASE_BACKFILL_FLOOR_DAYS) ou uma janela sem nenhuma NF-e mais antiga. Nunca editado via PATCH /api/stock-intelligence/config.';
+
+comment on column public.stock_intelligence_config.purchase_backfill_cursor_to is
+ 'Estado OPERACIONAL — data (exclusive) até onde a busca retroativa de compras já avançou. Necessário porque um hiato real de compras (uma janela sem nenhuma NF-e, mas que ainda não chegou no piso) não deixa rastro em purchase_history — sem este cursor persistido, o backfill recalcularia a mesma janela vazia pra sempre em vez de seguir recuando (bug real encontrado e corrigido na revisão de pré-implantação, item 1). Nunca editado via PATCH /api/stock-intelligence/config.';
 
 alter table public.stock_intelligence_config enable row level security;
 grant all on public.stock_intelligence_config to service_role;

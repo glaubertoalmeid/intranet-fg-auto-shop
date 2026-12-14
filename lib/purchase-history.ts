@@ -53,9 +53,9 @@ async function alreadySyncedNfeIds():Promise<Set<string>>{
  return new Set((data||[]).map(r=>text((r as AnyRecord).nfe_id)));
 }
 
-/** Data da NF-e de compra mais antiga já sincronizada (cursor do backfill — derivado dos
- *  próprios dados, nunca guardado à parte: evita uma coluna de controle a mais que poderia
- *  dessincronizar do conteúdo real da tabela). Null = backfill ainda não trouxe nada. */
+/** Data da NF-e de compra mais antiga já sincronizada — usado só pra ESTIMAR o ponto de
+ *  partida do backfill na primeiríssima execução (antes de existir qualquer cursor
+ *  persistido). Null = backfill ainda não trouxe nada. */
 async function oldestSyncedNfeDate():Promise<string|null>{
  const {data}=await getSupabase().from("purchase_history").select("nfe_date").order("nfe_date",{ascending:true}).limit(1).maybeSingle().then(r=>r,()=>({data:null}));
  return (data as {nfe_date:string}|null)?.nfe_date||null;
@@ -68,6 +68,21 @@ async function isBackfillComplete():Promise<boolean>{
 
 async function markBackfillComplete():Promise<void>{
  await getSupabase().from("stock_intelligence_config").update({purchase_backfill_complete:true}).eq("id",1);
+}
+
+/** Cursor persistido do backfill (ver comment na coluna, na migração) — achado real da revisão
+ *  de pré-implantação (item 1): sem isso, uma janela vazia que ainda não alcançou o piso não
+ *  deixa nenhum rastro em purchase_history, então a próxima execução recalcularia exatamente a
+ *  mesma janela pra sempre em vez de seguir recuando. Só esta coluna avança nesse caso — os
+ *  dados de purchase_history continuam sendo a fonte de verdade de QUAIS NF-es já foram
+ *  importadas, nunca de até onde a BUSCA já avançou. */
+async function backfillCursorTo():Promise<string|null>{
+ const {data}=await getSupabase().from("stock_intelligence_config").select("purchase_backfill_cursor_to").eq("id",1).maybeSingle().then(r=>r,()=>({data:null}));
+ return (data as {purchase_backfill_cursor_to:string|null}|null)?.purchase_backfill_cursor_to||null;
+}
+
+async function markBackfillCursorTo(date:string):Promise<void>{
+ await getSupabase().from("stock_intelligence_config").update({purchase_backfill_cursor_to:date}).eq("id",1);
 }
 
 /** Converte um lote de NF-es (resumo de listagem) em linhas de purchase_history, detalhando
@@ -129,22 +144,33 @@ async function syncRecent():Promise<{imported:number;notesChecked:number;truncat
 async function syncBackfill():Promise<{imported:number;notesChecked:number;truncated:boolean;complete:boolean;windowFrom:string|null;windowTo:string|null}>{
  if(await isBackfillComplete())return {imported:0,notesChecked:0,truncated:false,complete:true,windowFrom:null,windowTo:null};
  const floor=dateOnly(new Date(Date.now()-BACKFILL_FLOOR_DAYS*86400000));
- const oldest=await oldestSyncedNfeDate();
- // Ainda não sincronizou nada (nem o "recente" acima encontrou nenhuma compra ainda) — começa
- // a janela de backfill terminando ontem, pra não se sobrepor ao que syncRecent já cobre hoje.
- const cursorTo=oldest?dateOnly(new Date(new Date(oldest).getTime()-86400000)):dateOnly(new Date(Date.now()-86400000));
+ const persistedCursor=await backfillCursorTo();
+ // Cursor persistido (ver comentário na função) manda sempre que existir — só na
+ // PRIMEIRÍSSIMA execução (nenhum cursor ainda) ele é estimado a partir da NF-e mais antiga já
+ // sincronizada, ou de ontem se nada foi sincronizado ainda (pra não se sobrepor ao que
+ // syncRecent já cobre hoje).
+ let cursorTo=persistedCursor;
+ if(!cursorTo){
+  const oldest=await oldestSyncedNfeDate();
+  cursorTo=oldest?dateOnly(new Date(new Date(oldest).getTime()-86400000)):dateOnly(new Date(Date.now()-86400000));
+ }
  if(cursorTo<floor){await markBackfillComplete();return {imported:0,notesChecked:0,truncated:false,complete:true,windowFrom:null,windowTo:null}}
  const windowFromDate=new Date(Math.max(new Date(cursorTo).getTime()-BACKFILL_WINDOW_DAYS*86400000,new Date(floor).getTime()));
  const windowFrom=dateOnly(windowFromDate);
+ const nextCursor=dateOnly(new Date(windowFromDate.getTime()-86400000));
+ const reachedFloor=windowFrom<=floor;
  const {notes}=await fetchPurchaseNfesInRange(windowFrom,cursorTo);
  if(!notes.length){
   // Janela sem nenhuma NF-e: ou já alcançou o piso (marca completo), ou é um hiato real de
-  // compras nesse período (não decide nada sozinho — só avança o cursor, continua procurando
-  // mais pra trás na próxima execução, sem se precipitar e marcar "completo" num hiato).
-  if(windowFrom<=floor)await markBackfillComplete();
-  return {imported:0,notesChecked:0,truncated:false,complete:windowFrom<=floor,windowFrom,windowTo:cursorTo};
+  // compras nesse período — AVANÇA o cursor persistido mesmo assim (bug real corrigido aqui:
+  // sem isso, a mesma janela vazia seria recalculada pra sempre, já que nada é escrito em
+  // purchase_history numa janela vazia). Nunca se precipita e marca "completo" num hiato —
+  // só quando o próprio piso é alcançado.
+  if(reachedFloor)await markBackfillComplete();else await markBackfillCursorTo(nextCursor);
+  return {imported:0,notesChecked:0,truncated:false,complete:reachedFloor,windowFrom,windowTo:cursorTo};
  }
  const {imported,processed,truncated}=await importNfeBatch(notes,BACKFILL_SUBREQUEST_BUDGET-1);
+ if(!truncated){if(reachedFloor)await markBackfillComplete();else await markBackfillCursorTo(nextCursor)}
  return {imported,notesChecked:processed,truncated,complete:false,windowFrom,windowTo:cursorTo};
 }
 
