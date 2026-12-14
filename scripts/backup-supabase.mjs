@@ -20,7 +20,11 @@ const SUPABASE_SERVICE_ROLE_KEY = env.SUPABASE_SERVICE_ROLE_KEY;
 if(!SUPABASE_URL||!SUPABASE_SERVICE_ROLE_KEY) throw new Error("SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY não encontrados em .dev.vars");
 
 // Atualize esta lista se criar uma tabela nova no Supabase (ver CLAUDE.md > "Two databases, mid-migration").
-const tables = ["cmv_sales","suppliers","products","purchase_orders","purchase_order_items","cmv_margin_config","product_settings","ad_spend","competitor_listings","action_plan","bling_expenses","cmv_occurrences"];
+// purchase_history/stock_intelligence_config adicionadas na Sprint 02 (autorização condicionada
+// de implantação, item 6: "incluir as novas tabelas no procedimento de backup") — só existem em
+// produção depois que a migração 20261214000000_sprint02_estoque_inteligente.sql for aplicada;
+// até lá, o loop abaixo pula uma tabela ausente (404) em vez de abortar o backup inteiro.
+const tables = ["cmv_sales","suppliers","products","purchase_orders","purchase_order_items","cmv_margin_config","product_settings","ad_spend","competitor_listings","action_plan","bling_expenses","cmv_occurrences","purchase_history","stock_intelligence_config"];
 
 const stamp = new Date().toISOString().replace(/[:.]/g,"-");
 const outDir = `${projectRoot}/backups/supabase-${stamp}`;
@@ -50,7 +54,17 @@ async function fetchAll(table){
 }
 
 for(const table of tables){
-  const rows = await fetchAll(table);
+  let rows;
+  try{
+    rows = await fetchAll(table);
+  }catch(error){
+    // Tabela ainda não existe em produção (ex.: purchase_history/stock_intelligence_config
+    // antes da migração Sprint 02 ser aplicada) — registra no manifest e segue pras demais,
+    // em vez de abortar o backup inteiro por causa de UMA tabela ausente.
+    manifest.tables[table] = {error: error instanceof Error ? error.message : String(error)};
+    console.log(`${table}: FALHOU (${manifest.tables[table].error}) — pulando.`);
+    continue;
+  }
   const json = JSON.stringify(rows, null, 0);
   writeFileSync(`${outDir}/${table}.json`, json, "utf8");
   const sha256 = createHash("sha256").update(json).digest("hex");

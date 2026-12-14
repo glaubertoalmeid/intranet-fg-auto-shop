@@ -8,7 +8,9 @@ import { processPendingPublishJobs } from "../lib/shopee-publish";
 import { initPublishJobs } from "../lib/publish-jobs";
 import { syncAllProducts } from "../lib/products";
 import { syncPurchaseHistory } from "../lib/purchase-history";
+import { syncSalesBackfill } from "../lib/sales-backfill";
 import { runStockDetection } from "../app/api/stock-intelligence/detect/route";
+import { SubrequestBudget, PRODUCTS_CRON_SHARED_BUDGET_CAP } from "../lib/subrequest-budget";
 import { restoreBlackPrices } from "../app/api/admin/restore-black-prices/route";
 import { logAudit } from "../lib/audit";
 import { coverageTag } from "../lib/cmv-client";
@@ -143,33 +145,29 @@ async function runScheduledSync(cron: string) {
       const processed = await processPendingPublishJobs(3);
       if (processed > 0) await logAudit({ user: "Automático (cron)", action: "agent.publish_jobs_tick", target: "shopee", detail: `${processed} job(s) processado(s)` });
     } else if (cron === PRODUCTS_SYNC_CRON) {
+      // Orçamento ÚNICO COMPARTILHADO entre as quatro etapas deste cron (ajuste da autorização
+      // condicionada de implantação, Sprint 02, item 2: "implementar um controle compartilhado
+      // do orçamento de sub-requisições do cron, respeitando o limite efetivo do ambiente
+      // Cloudflare e preservando a continuidade das sincronizações"). Antes deste ajuste, cada
+      // etapa tinha seu próprio teto independente (produtos ~42 + syncLastSaleDates sem teto
+      // nenhum + compras 6 + detecção 10) — teto teórico combinado no pior caso batia ~63,
+      // acima do limite real de 50 do Worker (achado documentado, nunca corrigido até agora).
+      // Com um cofre único (cap=45, abaixo do limite de 50 — ver lib/subrequest-budget.ts), toda
+      // chamada de QUALQUER etapa é contabilizada no mesmo lugar, então a soma nunca ultrapassa
+      // o cap real, não importa quantas etapas rodem na mesma invocação. Cada etapa continua
+      // com seu próprio try/catch e log de erro — se o cofre esgotar no meio de uma etapa, ela
+      // retorna truncated=true (nunca lança), e a PRÓXIMA etapa do mesmo tick simplesmente não
+      // tem orçamento sobrando (bail-out imediato, sem erro) — continuidade das sincronizações
+      // preservada: nada se perde, só é retentado no próximo tick (15-30 min depois).
+      const budget = new SubrequestBudget(PRODUCTS_CRON_SHARED_BUDGET_CAP);
       try {
-        const result = await syncAllProducts();
-        await logAudit({ user: "Automático (cron)", action: "products.sync", detail: `${result.imported} produto(s)${result.truncated ? " · truncado (catálogo maior que o teto de sub-requisições de uma execução)" : ""}` });
+        const result = await syncAllProducts(budget);
+        await logAudit({ user: "Automático (cron)", action: "products.sync", detail: `${result.imported} produto(s)${result.truncated ? " · truncado (orçamento compartilhado do cron esgotado)" : ""}` });
       } catch (error) {
         await logAudit({ user: "Automático (cron)", action: "products.sync_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
       }
-      // De carona no mesmo cron (Sprint 02, item 2) — nenhum dos dois cabe num cron próprio:
-      // o plano gratuito do Workers só permite 5 triggers, já todos ocupados (ver comentário
-      // acima). Orçamento combinado revalidado na revisão de pré-implantação (item 4): o "42"
-      // de syncAllProducts cobre só o laço de páginas — syncLastSaleDates (chamado por dentro
-      // dela) soma MAIS até ~5 chamadas ao Supabase (paginação de cmv_sales + 1 RPC), não
-      // incluídas nesse número; e runStockDetection (abaixo) TAMBÉM conta — toda chamada ao
-      // Supabase pesa no teto do Worker, não só chamada ao Bling (ver CLAUDE.md, "Cloudflare
-      // Workers subrequest budget"). Teto teórico combinado se tudo bater o pior caso ao mesmo
-      // tempo: ~47 (produtos, com syncLastSaleDates) + 6 (compras) + 10 (detecção, com teto
-      // próprio desde este ajuste) = 63, acima do limite de 50 do Worker — MAS hoje, com o
-      // catálogo e volume de vendas reais (centenas de produtos, poucos milhares de vendas),
-      // o total realista fica bem abaixo disso (~15-20); cada etapa já tem try/catch e log de
-      // erro próprios, então se o teto estourar primeiro numa etapa anterior, as seguintes
-      // falham de forma visível (log de erro) e tentam de novo no próximo tick, sem corromper
-      // dado nenhum — não é silencioso, mas também não é uma garantia formal de nunca estourar
-      // à medida que o catálogo/base de vendas crescer. Ver docs/FG-GESTAO-SUPRIMENTOS-
-      // SPRINT02.md (seção de orçamento de sub-requisições) pra números reais e recomendação
-      // de endurecer isso com um orçamento único compartilhado entre as três etapas, se/quando
-      // o volume justificar.
       try {
-        const result = await syncPurchaseHistory();
+        const result = await syncPurchaseHistory(budget);
         const bf = result.backfill;
         const bfDetail = bf.complete
           ? "histórico retroativo completo (ou piso de busca alcançado)"
@@ -180,12 +178,25 @@ async function runScheduledSync(cron: string) {
       } catch (error) {
         await logAudit({ user: "Automático (cron)", action: "products.purchase_history_sync_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
       }
-      // Detecção de alertas de estoque (Sprint 02, item 5) — lê products/cmv_sales (já
-      // sincronizados acima) e escreve em action_plan; não chama o Bling, mas CADA chamada ao
-      // Supabase também pesa no teto do Worker (ver nota acima) — por isso tem teto de
-      // escrita próprio (WRITE_SUBREQUEST_BUDGET em app/api/stock-intelligence/detect/route.ts).
+      // Recuperação histórica incremental de VENDAS (NOVA — Sprint 02, item 4: "a recuperação
+      // histórica de vendas deve ocorrer automaticamente, de maneira incremental, sem depender
+      // de consultas manuais do gestor"). Mesmo cofre compartilhado acima — de carona no mesmo
+      // cron, igual às outras três etapas.
       try {
-        const result = await runStockDetection("Automático (cron)");
+        const result = await syncSalesBackfill(budget);
+        const detail = result.complete
+          ? "histórico de vendas completo (ou piso de busca alcançado)"
+          : result.windowFrom
+          ? `vendas ${result.windowFrom}..${result.windowTo}: ${result.imported} item(ns) de ${result.salesChecked} venda(s)${result.truncated ? " · truncado, retenta a mesma janela" : ""}`
+          : "aguardando orçamento (ver sales_backfill_complete)";
+        await logAudit({ user: "Automático (cron)", action: "products.sales_backfill", detail });
+      } catch (error) {
+        await logAudit({ user: "Automático (cron)", action: "products.sales_backfill_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
+      }
+      // Detecção de alertas de estoque (Sprint 02, item 5) — lê products/cmv_sales (já
+      // sincronizados acima) e escreve em action_plan; mesmo cofre compartilhado acima.
+      try {
+        const result = await runStockDetection("Automático (cron)", budget);
         await logAudit({ user: "Automático (cron)", action: "stock_intelligence.detect", detail: `${result.created} nova(s) · ${result.updated} atualizada(s) · ${result.reopened} reaberta(s) · ${result.resolved} resolvida(s) automaticamente · ${result.candidates} candidato(s) no total${result.truncated ? " · truncado neste ciclo (sobra pro próximo)" : ""}${result.errors ? ` · ${result.errors} erro(s) de escrita` : ""}` });
       } catch (error) {
         await logAudit({ user: "Automático (cron)", action: "stock_intelligence.detect_error", detail: error instanceof Error ? error.message : "erro desconhecido" });

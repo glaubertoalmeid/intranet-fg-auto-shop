@@ -1,5 +1,7 @@
 import {blingApi} from "./bling.ts";
 import {getSupabase} from "./supabase.ts";
+import {SubrequestBudget} from "./subrequest-budget.ts";
+import {computeBackfillWindow,decideBackfillProgress} from "./backfill-window.ts";
 export {summarizeProductPurchases,type ProductPurchaseSummary} from "./purchase-history-map.ts";
 
 type AnyRecord=Record<string,unknown>;
@@ -9,12 +11,14 @@ const num=(v:unknown)=>Number(v)||0;
 const text=(v:unknown)=>String(v??"").trim();
 const dateOnly=(d:Date)=>d.toISOString().slice(0,10);
 
-// Mesmo teto por invocação já usado em lib/products.ts, só que bem mais apertado: esta
-// sincronização roda "de carona" no PRODUCTS_SYNC_CRON (worker/index.ts), DEPOIS de
-// syncAllProducts() já ter gasto até ~47 (ver nota em lib/products.ts sobre syncLastSaleDates)
-// — sobra pouco do teto de 50 do Worker. Dividido em dois orçamentos pequenos e independentes
-// (recente + retroativo) em vez de um só maior, pra nenhum dos dois sozinho conseguir dominar
-// o espaço que sobra pro resto do cron (ver worker/index.ts pro orçamento combinado real).
+// Tetos de FALLBACK — só usados quando esta função roda ISOLADA, sem orçamento compartilhado
+// (ajuste da autorização condicionada de implantação, item 2: "implementar um controle
+// compartilhado do orçamento de sub-requisições do cron"). No cron normal (worker/index.ts), o
+// mesmo SubrequestBudget de syncAllProducts/runStockDetection/syncSalesBackfill é passado pra
+// cá — recente e retroativo consomem do MESMO cofre, em vez de cada um ter seu próprio teto fixo
+// pequeno (desenho antigo, que já era conservador o bastante pra nunca ter estourado sozinho,
+// mas não coordenava com o resto do cron — risco real documentado na revisão de pré-implantação,
+// nunca de fato corrigido até este ajuste).
 const RECENT_SUBREQUEST_BUDGET=3;
 const BACKFILL_SUBREQUEST_BUDGET=3;
 // Cada chamada de busca de NF-e é 1 página (até 100 notas) + 1 detalhe por nota pendente —
@@ -38,16 +42,18 @@ export type PurchaseHistoryRow={
  *  recentes primeiro — mesmo endpoint e mesmo filtro de lib/bling-nfe.ts, mas sem filtrar por
  *  fornecedor (aqui o objetivo é popular purchase_history produto a produto, não procurar
  *  por nome). Nunca escreve nada no Bling. */
-async function fetchPurchaseNfesInRange(from:string,to:string):Promise<{notes:AnyRecord[];spent:number}>{
+async function fetchPurchaseNfesInRange(from:string,to:string,budget:SubrequestBudget):Promise<{notes:AnyRecord[]}>{
+ budget.use();
  const result=await blingApi(`/nfe?tipo=0&dataEmissaoInicial=${from}%2000:00:00&dataEmissaoFinal=${to}%2023:59:59&limite=100&pagina=1`);
- return {notes:list(result.data).map(record),spent:1};
+ return {notes:list(result.data).map(record)};
 }
 
 /** Linha da tabela de controle `purchase_history` (só pra descobrir o que já foi sincronizado
  *  e não repetir chamada de detalhe — não precisamos do conteúdo, só do nfe_id). Usado só pelo
  *  sync "pra frente" (recente); o backfill "pra trás" nunca revisita uma janela já processada
  *  (o cursor só anda num sentido), então não precisa desta checagem. */
-async function alreadySyncedNfeIds():Promise<Set<string>>{
+async function alreadySyncedNfeIds(budget:SubrequestBudget):Promise<Set<string>>{
+ budget.use();
  const {data,error}=await getSupabase().from("purchase_history").select("nfe_id").order("synced_at",{ascending:false}).limit(2000);
  if(error)throw new Error(error.message);
  return new Set((data||[]).map(r=>text((r as AnyRecord).nfe_id)));
@@ -90,13 +96,13 @@ async function markBackfillCursorTo(date:string):Promise<void>{
  *  nota só parcialmente detalhada por falta de orçamento, retorna truncated=true SEM marcar
  *  as não detalhadas como "vistas" — elas voltam a aparecer na mesma janela na próxima
  *  execução (o backfill só avança o cursor quando a janela inteira foi processada). */
-async function importNfeBatch(notes:AnyRecord[],budgetLeft:number):Promise<{imported:number;processed:number;truncated:boolean}>{
+async function importNfeBatch(notes:AnyRecord[],budget:SubrequestBudget):Promise<{imported:number;processed:number;truncated:boolean}>{
  const supabase=getSupabase();
- let spent=0,imported=0,processed=0;
+ let imported=0,processed=0;
  for(const n of notes){
-  if(spent>=budgetLeft)return {imported,processed,truncated:true};
+  if(!budget.ok)return {imported,processed,truncated:true};
   let detail:AnyRecord;
-  try{detail=record((await blingApi(`/nfe/${text(n.id)}`)).data);spent++}
+  try{detail=record((await blingApi(`/nfe/${text(n.id)}`)).data);budget.use()}
   catch{processed++;continue}
   processed++;
   const supplierName=text(record(detail.contato).nome);
@@ -122,13 +128,18 @@ async function importNfeBatch(notes:AnyRecord[],budgetLeft:number):Promise<{impo
 }
 
 /** Etapa "pra frente" — já existia antes do ajuste de pré-implantação: pega só a janela
- *  recente (60 dias), pra pegar compras novas rapidamente a cada execução do cron. */
-async function syncRecent():Promise<{imported:number;notesChecked:number;truncated:boolean}>{
+ *  recente (60 dias), pra pegar compras novas rapidamente a cada execução do cron.
+ *  `budget` opcional: compartilhado quando vem do cron (ver syncPurchaseHistory), próprio
+ *  (RECENT_SUBREQUEST_BUDGET) quando chamado isolado. */
+async function syncRecent(budget?:SubrequestBudget):Promise<{imported:number;notesChecked:number;truncated:boolean}>{
+ const own=budget||new SubrequestBudget(RECENT_SUBREQUEST_BUDGET);
+ if(!own.ok)return {imported:0,notesChecked:0,truncated:true};
  const since=dateOnly(new Date(Date.now()-60*86400000)),hoje=dateOnly(new Date());
- const {notes}=await fetchPurchaseNfesInRange(since,hoje);
- const known=await alreadySyncedNfeIds();
+ const {notes}=await fetchPurchaseNfesInRange(since,hoje,own);
+ if(!own.ok)return {imported:0,notesChecked:0,truncated:true};
+ const known=await alreadySyncedNfeIds(own);
  const pending=notes.filter(n=>!known.has(text(n.id)));
- const {imported,truncated}=await importNfeBatch(pending,RECENT_SUBREQUEST_BUDGET-1);
+ const {imported,truncated}=await importNfeBatch(pending,own);
  return {imported,notesChecked:pending.length,truncated};
 }
 
@@ -141,8 +152,10 @@ async function syncRecent():Promise<{imported:number;notesChecked:number;truncat
  *  se faltar orçamento no meio, a MESMA janela é retentada do zero na próxima execução (nunca
  *  perde nota, só atrasa — mesmo princípio de "recuperação de falha" já usado no resto do
  *  módulo). */
-async function syncBackfill():Promise<{imported:number;notesChecked:number;truncated:boolean;complete:boolean;windowFrom:string|null;windowTo:string|null}>{
+async function syncBackfill(budget?:SubrequestBudget):Promise<{imported:number;notesChecked:number;truncated:boolean;complete:boolean;windowFrom:string|null;windowTo:string|null}>{
  if(await isBackfillComplete())return {imported:0,notesChecked:0,truncated:false,complete:true,windowFrom:null,windowTo:null};
+ const own=budget||new SubrequestBudget(BACKFILL_SUBREQUEST_BUDGET);
+ if(!own.ok)return {imported:0,notesChecked:0,truncated:true,complete:false,windowFrom:null,windowTo:null};
  const floor=dateOnly(new Date(Date.now()-BACKFILL_FLOOR_DAYS*86400000));
  const persistedCursor=await backfillCursorTo();
  // Cursor persistido (ver comentário na função) manda sempre que existir — só na
@@ -154,31 +167,31 @@ async function syncBackfill():Promise<{imported:number;notesChecked:number;trunc
   const oldest=await oldestSyncedNfeDate();
   cursorTo=oldest?dateOnly(new Date(new Date(oldest).getTime()-86400000)):dateOnly(new Date(Date.now()-86400000));
  }
- if(cursorTo<floor){await markBackfillComplete();return {imported:0,notesChecked:0,truncated:false,complete:true,windowFrom:null,windowTo:null}}
- const windowFromDate=new Date(Math.max(new Date(cursorTo).getTime()-BACKFILL_WINDOW_DAYS*86400000,new Date(floor).getTime()));
- const windowFrom=dateOnly(windowFromDate);
- const nextCursor=dateOnly(new Date(windowFromDate.getTime()-86400000));
- const reachedFloor=windowFrom<=floor;
- const {notes}=await fetchPurchaseNfesInRange(windowFrom,cursorTo);
+ const window=computeBackfillWindow(cursorTo,floor,BACKFILL_WINDOW_DAYS);
+ if(window.complete){await markBackfillComplete();return {imported:0,notesChecked:0,truncated:false,complete:true,windowFrom:null,windowTo:null}}
+ const {windowFrom,nextCursor,reachedFloor}=window;
+ const {notes}=await fetchPurchaseNfesInRange(windowFrom,cursorTo,own);
+ if(!own.ok)return {imported:0,notesChecked:0,truncated:true,complete:false,windowFrom,windowTo:cursorTo};
  if(!notes.length){
-  // Janela sem nenhuma NF-e: ou já alcançou o piso (marca completo), ou é um hiato real de
-  // compras nesse período — AVANÇA o cursor persistido mesmo assim (bug real corrigido aqui:
-  // sem isso, a mesma janela vazia seria recalculada pra sempre, já que nada é escrito em
-  // purchase_history numa janela vazia). Nunca se precipita e marca "completo" num hiato —
-  // só quando o próprio piso é alcançado.
-  if(reachedFloor)await markBackfillComplete();else await markBackfillCursorTo(nextCursor);
-  return {imported:0,notesChecked:0,truncated:false,complete:reachedFloor,windowFrom,windowTo:cursorTo};
+  const decision=decideBackfillProgress(false,reachedFloor);
+  if(decision==="complete")await markBackfillComplete();else await markBackfillCursorTo(nextCursor);
+  return {imported:0,notesChecked:0,truncated:false,complete:decision==="complete",windowFrom,windowTo:cursorTo};
  }
- const {imported,processed,truncated}=await importNfeBatch(notes,BACKFILL_SUBREQUEST_BUDGET-1);
- if(!truncated){if(reachedFloor)await markBackfillComplete();else await markBackfillCursorTo(nextCursor)}
+ const {imported,processed,truncated}=await importNfeBatch(notes,own);
+ const decision=decideBackfillProgress(truncated,reachedFloor);
+ if(decision==="complete")await markBackfillComplete();else if(decision==="advance")await markBackfillCursorTo(nextCursor);
  return {imported,notesChecked:processed,truncated,complete:false,windowFrom,windowTo:cursorTo};
 }
 
 /** Ponto de entrada chamado pelo cron (worker/index.ts) — roda as duas etapas (recente +
- *  backfill) numa só execução, cada uma com seu orçamento próprio (ver constantes acima).
- *  Nunca inventa dado anterior ao que o Bling realmente tem (ou ao piso configurado). */
-export async function syncPurchaseHistory():Promise<{imported:number;notesChecked:number;truncated:boolean;backfill:{imported:number;notesChecked:number;truncated:boolean;complete:boolean;windowFrom:string|null;windowTo:string|null}}>{
- const recent=await syncRecent();
- const backfill=await syncBackfill();
+ *  backfill) numa só execução. `budget` opcional (ajuste da autorização condicionada de
+ *  implantação, item 2): quando vem do cron, recente e retroativo consomem do MESMO cofre
+ *  compartilhado com syncAllProducts/runStockDetection/syncSalesBackfill — nunca dois tetos
+ *  fixos independentes como antes. Sem `budget` (chamada isolada, se um dia existir um botão
+ *  manual equivalente), cada etapa cria seu próprio orçamento de fallback. Nunca inventa dado
+ *  anterior ao que o Bling realmente tem (ou ao piso configurado). */
+export async function syncPurchaseHistory(budget?:SubrequestBudget):Promise<{imported:number;notesChecked:number;truncated:boolean;backfill:{imported:number;notesChecked:number;truncated:boolean;complete:boolean;windowFrom:string|null;windowTo:string|null}}>{
+ const recent=await syncRecent(budget);
+ const backfill=await syncBackfill(budget);
  return {...recent,backfill};
 }

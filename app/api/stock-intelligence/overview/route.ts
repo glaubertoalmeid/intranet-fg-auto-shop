@@ -28,14 +28,20 @@ export async function GET(){
  try{
   await requirePermission("produtos");
   const config=await loadConfig();
-  const [productsRaw,salesRows,blingCfg,syncSuccess,syncFailure,purchaseSyncSuccess,purchaseSyncFailure,detectSuccess,detectFailure]=await Promise.all([
+  const [productsRaw,salesRows,capitalRecoveredRows,blingCfg,syncSuccess,syncFailure,purchaseSyncSuccess,purchaseSyncFailure,salesBackfillSuccess,salesBackfillFailure,detectSuccess,detectFailure]=await Promise.all([
    fetchAllRows<ProductRow>((from_,to_)=>getSupabase().from("products").select("bling_product_id,sku,name,brand,category,cost,stock_physical,format,status,kit_components,first_seen_at,last_sale_at").eq("status","ativo").range(from_,to_)),
    fetchAllRows<{product_id:string;quantity:number;sale_date:string}>((from_,to_)=>getSupabase().from("cmv_sales").select("product_id,quantity,sale_date").eq("cancelled",false).gte("sale_date",new Date(Date.now()-90*86400000).toISOString().slice(0,10)).range(from_,to_)),
+   // Capital REAL recuperado por venda confirmada (autorização condicionada de implantação,
+   // item 5: "mensurar o custo correspondente às quantidades efetivamente vendidas") — soma de
+   // todo alerta de estoque já resolvido com essa causa, nunca a estimativa de capital_tied_up.
+   fetchAllRows<{capital_recovered:number|null}>((from_,to_)=>getSupabase().from("action_plan").select("capital_recovered").eq("domain","estoque").not("capital_recovered","is",null).range(from_,to_)),
    getBlingConfig(),
    lastRun("products.sync"),lastRun("products.sync_error"),
    lastRun("products.purchase_history_sync"),lastRun("products.purchase_history_sync_error"),
+   lastRun("products.sales_backfill"),lastRun("products.sales_backfill_error"),
    lastRun("stock_intelligence.detect"),lastRun("stock_intelligence.detect_error"),
   ]);
+  const capitalRecuperadoConfirmado=Math.round(capitalRecoveredRows.reduce((sum:number,r:{capital_recovered:number|null})=>sum+(Number(r.capital_recovered)||0),0)*100)/100;
 
   const qty30=new Map<string,number>(),qty90=new Map<string,number>();
   const day30=Date.now()-30*86400000;
@@ -76,7 +82,12 @@ export async function GET(){
   // sincronizados e escreve em action_plan) — connected:true sempre, "indisponível" não se
   // aplica a ela; só nunca_consultada/falha/sucesso importam aqui.
   const detectionSync=classifySourceStatus({connected:true,lastSuccess:detectSuccess,lastFailure:detectFailure});
+  // Backfill de vendas (NOVO — item 4) também não depende diretamente do Bling pra "existir"
+  // na central de atenção (ele PRECISA do Bling pra rodar de fato, mas sua ausência de
+  // histórico de execução não deve ser lida como "integração desconectada" — mesmo raciocínio
+  // de detectionSync acima).
+  const salesBackfillSync=classifySourceStatus({connected:Boolean(blingCfg.accessToken&&blingCfg.refreshToken),lastSuccess:salesBackfillSuccess,lastFailure:salesBackfillFailure});
 
-  return NextResponse.json({overview,semAnuncioCount,config,syncStatus:{products:productsSync,purchaseHistory:purchaseHistorySync,detection:detectionSync}});
+  return NextResponse.json({overview,semAnuncioCount,config,capitalRecuperadoConfirmado,syncStatus:{products:productsSync,purchaseHistory:purchaseHistorySync,salesBackfill:salesBackfillSync,detection:detectionSync}});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Não foi possível carregar os indicadores de estoque."},{status:500})}
 }

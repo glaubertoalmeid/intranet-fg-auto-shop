@@ -30,7 +30,12 @@ export type CostInfo={cost:number;brand:string;category:string};
 // e o código nunca faz uma chamada sem antes checar budget.ok.
 export class Budget{
  spent=0;
- constructor(private cap:number){}
+ // `cap` não é mais private (ajuste da autorização condicionada de implantação, Sprint 02,
+ // item 4): precisa ter exatamente o mesmo formato público de SubrequestBudget (lib/
+ // subrequest-budget.ts) pra um orçamento COMPARTILHADO do cron de produtos poder ser passado
+ // aqui como `sharedBudget` em syncSalesRange — TypeScript só aceita isso estruturalmente
+ // (sem erro) quando nenhum membro da classe é private/protected.
+ constructor(readonly cap:number){}
  get ok(){return this.spent<this.cap}
  use(){this.spent++}
 }
@@ -127,12 +132,18 @@ async function saleRows(saleId:string,summary:AnyRecord,cache:Map<string,CostInf
  *  sub-requisições, sem reimportar o que já está no Supabase), e grava tudo num único
  *  upsert em lote. Um pedido que falhe (erro do Bling, dado inesperado) não derruba os
  *  outros já processados na mesma execução — antes um erro no meio do loop perdia o lote
- *  inteiro, porque a exceção interrompia antes do upsert final. */
-export async function syncSalesRange(from:string,to:string){
+ *  inteiro, porque a exceção interrompia antes do upsert final.
+ *
+ *  `sharedBudget` opcional (autorização condicionada de implantação, Sprint 02, item 4):
+ *  usado pela recuperação histórica incremental de vendas (lib/sales-backfill.ts), que roda de
+ *  carona no mesmo cron de produtos e precisa consumir do MESMO cofre compartilhado (ver
+ *  lib/subrequest-budget.ts) — nunca do teto de 38 abaixo, que é só pra uma chamada isolada
+ *  (botão "Sincronizar" da UI ou o cron de vendas recentes de 15 em 15 min, ambos inalterados). */
+export async function syncSalesRange(from:string,to:string,sharedBudget?:Budget){
  // Cap conservador (bem abaixo do teto real de 50) porque toda chamada — listagem,
  // checagem de já-sincronizado, canais, vendedores, detalhe de cada venda, custo de
  // cada item novo, e o upsert final — soma pro mesmo orçamento desta execução.
- const budget=new Budget(38);
+ const budget=sharedBudget||new Budget(38);
  let page=1;const sales:AnyRecord[]=[];let listTruncated=false;
  while(page<=10){
   if(!budget.ok){listTruncated=true;break}

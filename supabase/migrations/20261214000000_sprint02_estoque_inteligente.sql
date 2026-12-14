@@ -75,6 +75,8 @@ create table if not exists public.stock_intelligence_config (
   cobertura_ruptura_dias numeric not null default 7 check (cobertura_ruptura_dias > 0),
   purchase_backfill_complete boolean not null default false,
   purchase_backfill_cursor_to date,
+  sales_backfill_complete boolean not null default false,
+  sales_backfill_cursor_to date,
   updated_by text not null default '',
   updated_at timestamptz not null default now()
 );
@@ -89,6 +91,12 @@ comment on column public.stock_intelligence_config.purchase_backfill_complete is
 comment on column public.stock_intelligence_config.purchase_backfill_cursor_to is
  'Estado OPERACIONAL — data (exclusive) até onde a busca retroativa de compras já avançou. Necessário porque um hiato real de compras (uma janela sem nenhuma NF-e, mas que ainda não chegou no piso) não deixa rastro em purchase_history — sem este cursor persistido, o backfill recalcularia a mesma janela vazia pra sempre em vez de seguir recuando (bug real encontrado e corrigido na revisão de pré-implantação, item 1). Nunca editado via PATCH /api/stock-intelligence/config.';
 
+comment on column public.stock_intelligence_config.sales_backfill_complete is
+ 'Estado OPERACIONAL — equivalente a purchase_backfill_complete, mas para a recuperação histórica incremental de VENDAS (lib/sales-backfill.ts, ajuste da autorização condicionada de implantação, item 4: "a recuperação histórica de vendas deve ocorrer automaticamente, de maneira incremental, sem depender de consultas manuais do gestor"). Nunca editado via PATCH /api/stock-intelligence/config.';
+
+comment on column public.stock_intelligence_config.sales_backfill_cursor_to is
+ 'Estado OPERACIONAL — equivalente a purchase_backfill_cursor_to, mas para o backfill de vendas (lib/sales-backfill.ts).';
+
 alter table public.stock_intelligence_config enable row level security;
 grant all on public.stock_intelligence_config to service_role;
 
@@ -98,6 +106,7 @@ alter table public.action_plan
   add column if not exists stock_quantity numeric null,
   add column if not exists days_without_sale numeric null,
   add column if not exists capital_tied_up numeric null,
+  add column if not exists capital_recovered numeric null,
   add column if not exists dedup_key text null,
   add column if not exists history jsonb not null default '[]'::jsonb;
 
@@ -111,4 +120,5 @@ create unique index if not exists action_plan_dedup_key_key on public.action_pla
 
 comment on column public.action_plan.domain is 'comercial (Etapa 8, Inteligência Comercial — como já era) ou estoque (Sprint 02 — central de atenção da Gestão de Suprimentos).';
 comment on column public.action_plan.dedup_key is 'Chave de deduplicação determinística (ex.: estoque:parado_90:<bling_product_id>) — evita recriar o mesmo alerta de estoque a cada detecção (OS item 5: "evitar alertas duplicados"). Nulo em linhas antigas/manuais.';
+comment on column public.action_plan.capital_recovered is 'Valor REAL (quantidade efetivamente vendida × custo, medido em cmv_sales — nunca a estimativa de capital_tied_up de quando o alerta foi aberto) — preenchido só quando history registra o evento resolvida_automaticamente_venda (ajuste da autorização condicionada de implantação, item 5: "mensurar o custo correspondente às quantidades efetivamente vendidas"). Nulo em qualquer outro tipo de resolução — nunca presumir recuperação de capital sem este campo preenchido.';
 comment on column public.action_plan.history is 'Histórico de acompanhamento append-only (OS item 5) — [{at,event,by,note}], mesmo formato já usado em cmv_occurrences.history.';

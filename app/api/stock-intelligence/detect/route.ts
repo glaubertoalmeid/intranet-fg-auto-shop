@@ -3,10 +3,11 @@ import {requirePermission} from "../../../../lib/auth";
 import {logAudit} from "../../../../lib/audit";
 import {fetchAllRows,getSupabase} from "../../../../lib/supabase";
 import {DEFAULT_STOCK_INTEL_CONFIG,buildStockAlertCandidates,classifyProductStock,type StockClassification,type StockIntelConfig,type StockProductInput} from "../../../../lib/stock-intelligence";
+import {SubrequestBudget} from "../../../../lib/subrequest-budget";
 
 type ProductRow={bling_product_id:string;sku:string;name:string;brand:string;category:string;cost:number;stock_physical:number;format:string;status:string;kit_components:{productId:string;quantity:number}[]|null;first_seen_at:string|null;last_sale_at:string|null};
 type ConfigRow={dias_leve:number;dias_moderado:number;dias_severo:number;dias_critico:number;dias_abandono:number;dias_carencia_recem_chegado:number;multiplicador_excesso:number;cobertura_ruptura_dias:number};
-type ActionPlanRow={id:number;dedup_key:string|null;status:string;history?:unknown;stock_quantity:number|null;days_without_sale:number|null;bling_product_id:string};
+type ActionPlanRow={id:number;dedup_key:string|null;status:string;history?:unknown;stock_quantity:number|null;days_without_sale:number|null;bling_product_id:string;updated_at:string};
 
 async function loadConfig():Promise<StockIntelConfig>{
  const {data}=await getSupabase().from("stock_intelligence_config").select("*").eq("id",1).maybeSingle().then(r=>r,()=>({data:null}));
@@ -22,12 +23,20 @@ const historyEntry=(event:string,by:string,note:string)=>({at:new Date().toISOSt
 // vendas, action_plan), mas antes deste ajuste as escritas não tinham teto nenhum: um alerta
 // resolvido fazia 1 SELECT + 1 UPDATE cada, sem limite, então um tick em que muitas condições
 // mudassem de estado ao mesmo tempo (ex.: lote grande de vendas resolvendo várias de uma vez)
-// podia sozinho estourar o teto de sub-requisições do Worker (COMPARTILHADO com
-// syncAllProducts + syncPurchaseHistory no mesmo tick — ver worker/index.ts). Se o teto
-// esgotar, o que sobrar fica candidato de novo no próximo tick (15-30 min depois) — nada se
-// perde, só atrasa, mesmo padrão de truncamento já usado em syncAllProducts/syncPurchaseHistory.
+// podia sozinho estourar o teto de sub-requisições do Worker. Se o teto esgotar, o que sobrar
+// fica candidato de novo no próximo tick (15-30 min depois) — nada se perde, só atrasa, mesmo
+// padrão de truncamento já usado em syncAllProducts/syncPurchaseHistory.
+//
+// Só usado como FALLBACK quando esta rotina roda isolada (botão manual "Detectar agora" —
+// POST abaixo). No cron (worker/index.ts), `sharedBudget` é o MESMO cofre de syncAllProducts +
+// syncPurchaseHistory + syncSalesBackfill (ajuste da autorização condicionada de implantação,
+// item 2: "controle compartilhado do orçamento de sub-requisições do cron") — as 3 leituras
+// fixas abaixo e cada escrita passam a contar pra ele também, em vez de um teto próprio
+// empilhado por cima do resto do cron.
 const WRITE_SUBREQUEST_BUDGET=10;
-class WriteBudget{spent=0;constructor(private cap:number){}get ok(){return this.spent<this.cap}use(){this.spent++}}
+// `cap` não é private pelo mesmo motivo de Budget em cmv/route.ts — precisa aceitar
+// estruturalmente um SubrequestBudget real no lugar de uma WriteBudget própria.
+class WriteBudget{spent=0;constructor(readonly cap:number){}get ok(){return this.spent<this.cap}use(){this.spent++}}
 
 /** Determina o motivo REAL de uma resolução automática (ajuste da revisão de pré-implantação,
  *  item 5): "uma condição encerrada por falta de estoque, alteração cadastral ou correção de
@@ -38,38 +47,66 @@ class WriteBudget{spent=0;constructor(private cap:number){}get ok(){return this.
  *  adivinhar se os limiares configurados mudaram nesse meio-tempo. Estoque funciona do mesmo
  *  jeito: queda de estoque pode ser venda OU correção/baixa manual (ambíguo, nunca afirma
  *  venda); alta de estoque é reposição (nunca é venda). */
+/** Capital REAL recuperado por venda confirmada (ajuste da autorização condicionada de
+ *  implantação, item 5: "diferenciar capital recuperado por vendas comprovadas de simples
+ *  redução de estoque... mensurar o custo correspondente às quantidades efetivamente
+ *  vendidas") — quantidade vendida DESDE a última vez que este alerta foi avaliado
+ *  (`alertUpdatedAt`) × custo do produto AGORA. Nunca reaproveita capital_tied_up (é a
+ *  estimativa de estoque parado de quando o alerta foi aberto, não o valor realmente vendido). */
+export function capitalRecoveredBySale(sales:{sale_id:string;item_id:string;sale_date:string;quantity:number}[],alertUpdatedAt:string,cost:number):{quantity:number;value:number}{
+ const since=alertUpdatedAt.slice(0,10);
+ // Dedup por sale_id+item_id (autorização condicionada de implantação: "não contabilize
+ // vendas duplicadas na recuperação do capital") — cmv_sales já é upsert por essa mesma chave
+ // (nunca deveria ter linha repetida), mas a soma aqui nunca confia nisso implicitamente: cada
+ // item de venda só entra uma vez, mesmo que a lista de entrada viesse com repetição por
+ // qualquer motivo (reprocessamento, corrida entre sincronizações).
+ const seen=new Set<string>();
+ let quantity=0;
+ for(const s of sales){
+  if(s.sale_date<since)continue;
+  const key=`${s.sale_id}:${s.item_id}`;
+  if(seen.has(key))continue;
+  seen.add(key);
+  quantity+=s.quantity;
+ }
+ return {quantity,value:Math.round(quantity*cost*100)/100};
+}
+
 function diagnoseResolution(
  dedupKey:string,
- oldRow:{stockQuantity:number|null;daysWithoutSale:number|null},
+ oldRow:{stockQuantity:number|null;daysWithoutSale:number|null;updatedAt:string},
  live:{isActive:boolean;product:StockProductInput;classification:StockClassification}|undefined,
-):{event:string;note:string}{
+ salesByProduct:Map<string,{sale_id:string;item_id:string;sale_date:string;quantity:number}[]>,
+ blingProductId:string,
+):{event:string;note:string;capitalRecovered:number|null}{
  const type=dedupKey.split(":")[1]||"";
  if(!live||!live.isActive){
-  return {event:"resolvida_automaticamente_inativacao",note:"O produto foi desativado (ou não está mais no catálogo ativo sincronizado) — a condição deixou de ser avaliada por isso, não por venda nem por reposição de estoque."};
+  return {event:"resolvida_automaticamente_inativacao",note:"O produto foi desativado (ou não está mais no catálogo ativo sincronizado) — a condição deixou de ser avaliada por isso, não por venda nem por reposição de estoque.",capitalRecovered:null};
  }
  const {product,classification}=live;
  if(type==="parado_30"||type==="parado_60"||type==="parado_90"||type==="parado_120"||type==="parado_180"||type==="nunca_vendeu"||type==="historico_insuficiente"){
   const oldDays=oldRow.daysWithoutSale,newDays=classification.daysWithoutSale;
   if(newDays!=null&&(oldDays==null||newDays<oldDays)){
-   return {event:"resolvida_automaticamente_venda",note:"Uma venda foi registrada para este produto desde a última detecção (dias sem vender diminuiu) — recuperação de capital por venda confirmada."};
+   const {quantity,value}=capitalRecoveredBySale(salesByProduct.get(blingProductId)||[],oldRow.updatedAt,product.cost);
+   return {event:"resolvida_automaticamente_venda",note:`Uma venda foi registrada para este produto desde a última detecção (dias sem vender diminuiu) — recuperação de capital por venda confirmada: ${quantity} unidade(s) vendida(s), R$ ${value.toFixed(2)} de custo recuperado.`,capitalRecovered:value};
   }
-  return {event:"resolvida_automaticamente_indeterminado",note:"A condição não foi mais observada, mas não há evidência de venda nova (dias sem vender não diminuiu) — verifique se os limiares configurados em \"Limiares de estoque parado\" mudaram, ou se houve correção de cadastro (ex.: alteração do status do produto). Não interpretar como recuperação de capital até confirmar a causa."};
+  return {event:"resolvida_automaticamente_indeterminado",note:"A condição não foi mais observada, mas não há evidência de venda nova (dias sem vender não diminuiu) — verifique se os limiares configurados em \"Limiares de estoque parado\" mudaram, ou se houve correção de cadastro (ex.: alteração do status do produto). Não interpretar como recuperação de capital até confirmar a causa.",capitalRecovered:null};
  }
  if(type==="excesso"){
   const oldQty=oldRow.stockQuantity;
   if(oldQty!=null&&product.stockPhysical<oldQty){
-   return {event:"resolvida_automaticamente_estoque_reduzido",note:`Estoque caiu de ${oldQty} para ${product.stockPhysical} unidade(s) — pode ser venda OU uma correção de cadastro/baixa manual no Bling; confirme a origem antes de tratar como recuperação de capital por venda.`};
+   return {event:"resolvida_automaticamente_estoque_reduzido",note:`Estoque caiu de ${oldQty} para ${product.stockPhysical} unidade(s) — pode ser venda OU uma correção de cadastro/baixa manual no Bling; confirme a origem antes de tratar como recuperação de capital por venda.`,capitalRecovered:null};
   }
-  return {event:"resolvida_automaticamente_demanda",note:"O estoque não diminuiu — a condição foi resolvida porque a média de vendas mensal aumentou, não por redução de capital imobilizado. Não é recuperação de capital."};
+  return {event:"resolvida_automaticamente_demanda",note:"O estoque não diminuiu — a condição foi resolvida porque a média de vendas mensal aumentou, não por redução de capital imobilizado. Não é recuperação de capital.",capitalRecovered:null};
  }
  if(type==="risco_ruptura"){
   const oldQty=oldRow.stockQuantity;
   if(oldQty!=null&&product.stockPhysical>oldQty){
-   return {event:"resolvida_automaticamente_reposicao",note:`Estoque subiu de ${oldQty} para ${product.stockPhysical} unidade(s) — resolvido por reposição (compra), não por venda.`};
+   return {event:"resolvida_automaticamente_reposicao",note:`Estoque subiu de ${oldQty} para ${product.stockPhysical} unidade(s) — resolvido por reposição (compra), não por venda.`,capitalRecovered:null};
   }
-  return {event:"resolvida_automaticamente_demanda",note:"O estoque não aumentou — a condição foi resolvida porque a velocidade de vendas caiu e a cobertura voltou a ficar confortável. Não é recuperação de capital."};
+  return {event:"resolvida_automaticamente_demanda",note:"O estoque não aumentou — a condição foi resolvida porque a velocidade de vendas caiu e a cobertura voltou a ficar confortável. Não é recuperação de capital.",capitalRecovered:null};
  }
- return {event:"resolvida_automaticamente",note:"A condição que gerou este alerta não foi mais observada na detecção mais recente."};
+ return {event:"resolvida_automaticamente",note:"A condição que gerou este alerta não foi mais observada na detecção mais recente.",capitalRecovered:null};
 }
 
 /** Núcleo da detecção (OS item 5) — chamado tanto pela rota manual (POST) quanto pelo cron
@@ -78,18 +115,33 @@ function diagnoseResolution(
  *  cuja condição deixou de existir e reabre os que voltaram a ocorrer depois de resolvidos,
  *  identificando o motivo real de cada resolução (ver diagnoseResolution) em vez de presumir
  *  recuperação de capital por venda. */
-export async function runStockDetection(actor:string):Promise<{created:number;updated:number;resolved:number;reopened:number;candidates:number;truncated:boolean;errors:number}>{
+export async function runStockDetection(actor:string,sharedBudget?:SubrequestBudget):Promise<{created:number;updated:number;resolved:number;reopened:number;candidates:number;truncated:boolean;errors:number}>{
  const supabase=getSupabase();
+ // As 3 leituras fixas abaixo (produtos, vendas, action_plan) só são checadas contra
+ // `sharedBudget` quando ele existe (cron) — chamada isolada (botão manual) preserva o
+ // comportamento antigo: essas 3 leituras sempre rodam, nunca truncam sozinhas.
+ if(sharedBudget&&!sharedBudget.ok)return {created:0,updated:0,resolved:0,reopened:0,candidates:0,truncated:true,errors:0};
  const config=await loadConfig();
- const productsRaw=await fetchAllRows<ProductRow>((from_,to_)=>supabase.from("products").select("bling_product_id,sku,name,brand,category,cost,stock_physical,format,status,kit_components,first_seen_at,last_sale_at").eq("status","ativo").range(from_,to_));
- const salesRows=await fetchAllRows<{product_id:string;quantity:number;sale_date:string}>((from_,to_)=>supabase.from("cmv_sales").select("product_id,quantity,sale_date").eq("cancelled",false).gte("sale_date",new Date(Date.now()-90*86400000).toISOString().slice(0,10)).range(from_,to_));
+ const productsRaw=await fetchAllRows<ProductRow>((from_,to_)=>supabase.from("products").select("bling_product_id,sku,name,brand,category,cost,stock_physical,format,status,kit_components,first_seen_at,last_sale_at").eq("status","ativo").range(from_,to_),sharedBudget);
+ sharedBudget?.use();
+ if(sharedBudget&&!sharedBudget.ok)return {created:0,updated:0,resolved:0,reopened:0,candidates:0,truncated:true,errors:0};
+ const salesRows=await fetchAllRows<{sale_id:string;item_id:string;product_id:string;quantity:number;sale_date:string}>((from_,to_)=>supabase.from("cmv_sales").select("sale_id,item_id,product_id,quantity,sale_date").eq("cancelled",false).gte("sale_date",new Date(Date.now()-90*86400000).toISOString().slice(0,10)).range(from_,to_),sharedBudget);
+ sharedBudget?.use();
  const day30=Date.now()-30*86400000;
  const qty30=new Map<string,number>(),qty90=new Map<string,number>();
+ // Reaproveitado por diagnoseResolution (capitalRecoveredBySale) — mesmas 90 dias de vendas já
+ // carregados aqui, nenhuma chamada extra por alerta resolvido (mesmo princípio de "achado da
+ // revisão, item 4" já aplicado a liveByProduct). sale_id/item_id guardados pra dedup explícita
+ // (autorização condicionada de implantação: "não contabilize vendas duplicadas").
+ const salesByProduct=new Map<string,{sale_id:string;item_id:string;sale_date:string;quantity:number}[]>();
  for(const row of salesRows){
   if(!row.product_id)continue;
   const qty=Number(row.quantity)||0;
   qty90.set(row.product_id,(qty90.get(row.product_id)||0)+qty);
   if(new Date(row.sale_date).getTime()>=day30)qty30.set(row.product_id,(qty30.get(row.product_id)||0)+qty);
+  const entry={sale_id:row.sale_id,item_id:row.item_id,sale_date:row.sale_date,quantity:qty};
+  const list=salesByProduct.get(row.product_id);
+  if(list)list.push(entry);else salesByProduct.set(row.product_id,[entry]);
  }
 
  const now=Date.now();
@@ -107,9 +159,11 @@ export async function runStockDetection(actor:string):Promise<{created:number;up
   for(const candidate of buildStockAlertCandidates(product,classification))candidatesByKey.set(candidate.dedupKey,candidate);
  }
 
+ if(sharedBudget&&!sharedBudget.ok)return {created:0,updated:0,resolved:0,reopened:0,candidates:0,truncated:true,errors:0};
  // Uma única leitura cobrindo aberto+resolvido (ajuste do item 4 — antes eram 2 SELECTs
  // separados, mais 1 SELECT extra POR alerta resolvido só pra pegar o histórico atual).
- const {data:rows,error:readError}=await supabase.from("action_plan").select("id,dedup_key,status,history,stock_quantity,days_without_sale,bling_product_id").eq("domain","estoque").in("status",["pendente","em_andamento","concluido"]);
+ const {data:rows,error:readError}=await supabase.from("action_plan").select("id,dedup_key,status,history,stock_quantity,days_without_sale,bling_product_id,updated_at").eq("domain","estoque").in("status",["pendente","em_andamento","concluido"]);
+ sharedBudget?.use();
  if(readError)throw new Error(readError.message);
  const openByKey=new Map<string,ActionPlanRow>(),resolvedByKey=new Map<string,ActionPlanRow>();
  for(const row of (rows||[]) as ActionPlanRow[]){
@@ -117,7 +171,9 @@ export async function runStockDetection(actor:string):Promise<{created:number;up
   (row.status==="concluido"?resolvedByKey:openByKey).set(row.dedup_key,row);
  }
 
- const budget=new WriteBudget(WRITE_SUBREQUEST_BUDGET);
+ // No cron, soma no MESMO cofre compartilhado (ver nota em WRITE_SUBREQUEST_BUDGET) — isolado
+ // (botão manual), mantém o teto próprio de sempre.
+ const budget=sharedBudget||new WriteBudget(WRITE_SUBREQUEST_BUDGET);
  let created=0,updated=0,resolved=0,reopened=0,errors=0,truncated=false;
  const toInsert:Record<string,unknown>[]=[];
  for(const [key,candidate] of candidatesByKey){
@@ -165,9 +221,9 @@ export async function runStockDetection(actor:string):Promise<{created:number;up
   if(candidatesByKey.has(key))continue;
   if(!budget.ok){truncated=true;break}
   budget.use();
-  const diagnosis=diagnoseResolution(key,{stockQuantity:row.stock_quantity,daysWithoutSale:row.days_without_sale},liveByProduct.get(row.bling_product_id));
+  const diagnosis=diagnoseResolution(key,{stockQuantity:row.stock_quantity,daysWithoutSale:row.days_without_sale,updatedAt:row.updated_at},liveByProduct.get(row.bling_product_id),salesByProduct,row.bling_product_id);
   const history=[...(Array.isArray(row.history)?row.history:[]),historyEntry(diagnosis.event,actor,diagnosis.note)];
-  const {error}=await supabase.from("action_plan").update({status:"concluido",updated_at:new Date().toISOString(),history}).eq("id",row.id);
+  const {error}=await supabase.from("action_plan").update({status:"concluido",updated_at:new Date().toISOString(),history,capital_recovered:diagnosis.capitalRecovered}).eq("id",row.id);
   if(error)errors++;else resolved++;
  }
 
