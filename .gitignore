@@ -53,3 +53,7 @@ next-env.d.ts
 
 # supabase CLI local cache (version-check marker, nao e artefato de projeto)
 /supabase/.temp/
+
+# backups de produção (D1/Supabase) — contêm dados sensíveis (hash de senha, tokens,
+# vendas), nunca devem ir pro repositório
+/backups/
