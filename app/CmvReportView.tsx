@@ -372,7 +372,7 @@ export default function CmvReportView({isMaster,openOccurrenceId,onInvestigateCo
  function selectOcc(o:Occurrence){setSelectedOccId(o.id);setOccResponsibleDraft(o.responsible||"");setOccStatusDraft(o.status);setOccNoteDraft("");setSimResult(null)}
  // Voltando da Gestão de Suprimentos ("← Voltar para a ocorrência em Alertas", depois de
  // investigar/corrigir o custo) — reabre a mesma ocorrência na aba Alertas.
- useEffect(()=>{if(openOccurrenceId!=null){setView("alertas");setSelectedOccId(openOccurrenceId)}},[openOccurrenceId]);
+ useEffect(()=>{if(openOccurrenceId!=null){setView("alertas");setSelectedOccId(openOccurrenceId)}},[openOccurrenceId]); // eslint-disable-line react-hooks/set-state-in-effect -- sincroniza aba/seleção com navegação externa (vindo de Gestão de Suprimentos), não é estado derivável no render
 
  function toggleItemSort(key:keyof Item){setItemSort(s=>s.key===key?{key,dir:s.dir===1?-1:1}:{key,dir:1})}
  function toggleProductSort(key:string){setProductSort(s=>s.key===key?{key,dir:s.dir===1?-1:1}:{key,dir:1})}

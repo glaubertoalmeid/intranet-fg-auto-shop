@@ -68,3 +68,23 @@ npx supabase start         # sobe Postgres+PostgREST+Studio locais, aplica todas
 
 Esse ambiente é **inteiramente local** (containers Docker na própria máquina) — nenhum
 projeto novo é criado na nuvem do Supabase, não gera cobrança nenhuma.
+
+## 4. Recuperação (restore) a partir de um backup
+
+**D1** — restaura o dump completo (schema + dados) num banco D1 (produção ou um banco novo,
+nunca testar `--remote` contra produção sem necessidade real):
+
+```powershell
+npx wrangler d1 execute intranet-fg-auto-shop-db --remote --file=backups/d1-intranet-fg-auto-shop-<data>.sql
+```
+
+**Supabase** — o backup é por tabela (`backups/supabase-<timestamp>/<tabela>.json`), não um dump
+SQL único. Restaurar uma tabela específica é reinserir as linhas via upsert na REST API (ou
+`db_write`/`execute_sql` do conector MCP), usando o `MANIFEST.json` pra conferir a contagem de
+linhas e o sha256 do arquivo-fonte antes de reinserir. **Isso só reconstrói dados** — o schema
+(tabelas, colunas, constraints, policies) depende das migrações em `supabase/migrations/`, que
+hoje **não cobrem 18 das 21 migrações já aplicadas em produção** (achado registrado em
+`FG-GESTAO-SUPRIMENTOS-SPRINT01-PRE-DEPLOY.md` — pendente de registrar como item de backlog
+técnico). Enquanto isso não for resolvido, uma recuperação completa do Supabase do zero (schema +
+dados) não é 100% reproduzível só com o que está neste repositório — os backups aqui cobrem a
+recuperação dos **dados**, não do schema inteiro.

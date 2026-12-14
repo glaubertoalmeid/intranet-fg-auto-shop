@@ -19,7 +19,7 @@ const TABS:[SupplyTab,string][]=[["visao_geral","Visão geral"],["produtos","Pro
  *  (Central de Devoluções como referência oficial — ver app/globals.css). */
 export default function SupplyManagementView({openProductId,initialTab,costFocus,onReturnToOccurrence}:{openProductId?:number|null;initialTab?:SupplyTab|null;costFocus?:CostFocus|null;onReturnToOccurrence?:(occurrenceId:number)=>void}={}){
  const [tab,setTab]=useState<SupplyTab>(initialTab||"visao_geral");
- useEffect(()=>{if(initialTab)setTab(initialTab)},[initialTab]);
+ useEffect(()=>{if(initialTab)setTab(initialTab)},[initialTab]); // eslint-disable-line react-hooks/set-state-in-effect -- sincroniza aba com navegação externa (vindo de Alertas), não é estado derivável no render
 
  return <div className="cmv-area suprim-area">
   <header className="cmv-head"><div><p className="eyebrow">GESTÃO DE SUPRIMENTOS</p><h1>Produtos, estoque, custos e compras</h1><p>Catálogo, estoque, correção de custos, reposição e fornecedores num só lugar.</p></div></header>
@@ -143,7 +143,7 @@ function SuppliersTab(){
  const [error,setError]=useState("");
 
  async function load(){setLoading(true);const r=await fetch("/api/suppliers");if(r.ok)setSuppliers(await r.json());setLoading(false)}
- useEffect(()=>{load()},[]);
+ useEffect(()=>{load()},[]); // eslint-disable-line react-hooks/set-state-in-effect -- carga inicial via fetch, mesmo padrão já usado nas outras abas do módulo
 
  function openNew(){setEditing(null);setModalOpen(true);setError("")}
  function openEdit(s:Supplier){setEditing(s);setModalOpen(true);setError("")}
@@ -244,7 +244,7 @@ function CostManagementTab({costFocus,onReturnToOccurrence}:{costFocus:CostFocus
  }
  useEffect(()=>{const t=setTimeout(()=>search(q),300);return()=>clearTimeout(t)},[q]); // eslint-disable-line react-hooks/exhaustive-deps
  // Chegando da aba Alertas ("Investigar e corrigir custo") — busca e seleciona direto o produto da ocorrência (pode não ter bling_product_id, só sku/nome).
- useEffect(()=>{if(costFocus)search(costFocus.sku||costFocus.blingProductId,costFocus)},[costFocus?.blingProductId,costFocus?.sku]); // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{if(costFocus)search(costFocus.sku||costFocus.blingProductId,costFocus)},[costFocus?.blingProductId,costFocus?.sku]); // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/set-state-in-effect
 
  function selectProduct(p:CostProduct){
   setSelected(p);setNotice("");setError("");setNfeNotes([]);setNfeError("");
