@@ -5,6 +5,7 @@ import ProductsView from "./ProductsView";
 import PurchasingView from "./PurchasingView";
 import {Icon} from "../lib/icons";
 import {effectiveMarkup,projectedContributionMarginPct} from "../lib/pricing-policy";
+import type {SourceState} from "../lib/cmv-client";
 
 export type CostFocus={blingProductId:string;sku:string;productName:string;occurrenceDedupKey?:string|null;occurrenceId?:number|null};
 export type SupplyTab="visao_geral"|"produtos"|"estoque"|"custos"|"compras"|"fornecedores";
@@ -47,11 +48,64 @@ function ProductsTab({openProductId}:{openProductId?:number|null}){
  </div>;
 }
 
+type ActionItem={id:number;title:string;problem:string;evidence:string;action:string;indicator:string;priority:"alta"|"média"|"baixa";status:string;responsible:string;sku:string;bling_product_id:string;stock_quantity:number|null;days_without_sale:number|null;capital_tied_up:number|null;history:{at:string;event:string;by:string;note:string}[];created_at:string};
+type SourceStatus={state:SourceState;lastSuccessAt:string|null;lastAttemptAt:string|null;stale:boolean;note:string};
+type StockOverviewResp={overview:{capitalImobilizadoTotal:number;capitalImobilizadoParado:number;contagem:Record<string,number>;excessoCount:number;rupturaCount:number;produtosConsiderados:number;produtosExcluidosPorSeremKit:number};semAnuncioCount:number;syncStatus?:{products:SourceStatus;purchaseHistory:SourceStatus;detection:SourceStatus}};
+
+const syncStateLabel:Record<SourceState,string>={nunca_consultada:"Nunca executada",indisponivel:"Indisponível",falha:"Falha na última execução",sucesso:"Executada com sucesso"};
+const syncStateTone:Record<SourceState,"neutral"|"critical"|"warning"|"good">={nunca_consultada:"neutral",indisponivel:"critical",falha:"critical",sucesso:"good"};
+const syncDt=(v:string|null)=>v?new Date(v).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
+
+/** Status de sincronização/detecção (OS pré-implantação item 4: "identificação de dados
+ *  desatualizados") — mesmo padrão visual/lógico já usado em CmvReportView.tsx pro Bling/
+ *  Shopee/Mercado Livre (classifySourceStatus, lib/cmv-client.ts), reaproveitado aqui pras
+ *  três rotinas que rodam de carona no PRODUCTS_SYNC_CRON. */
+function SyncStatusPanel({syncStatus}:{syncStatus?:{products:SourceStatus;purchaseHistory:SourceStatus;detection:SourceStatus}}){
+ if(!syncStatus)return null;
+ const rows:[string,SourceStatus][]=[["Sincronização de produtos/estoque/preço",syncStatus.products],["Histórico de compras (NF-e)",syncStatus.purchaseHistory],["Detecção de alertas de estoque",syncStatus.detection]];
+ return <section className="panel rentab-sync-panel" style={{marginTop:14}}>
+  <div className="table-head"><strong>Última execução automática por rotina</strong></div>
+  <div className="rentab-source-list">
+   {rows.map(([label,s])=><div className={`rentab-source-row state-${s.state}`} key={label}>
+    <span className={`rentab-source-dot tone-${syncStateTone[s.state]}`}/><strong>{label}</strong><span>{syncStateLabel[s.state]}</span>
+    {s.stale&&<span className="rentab-coverage-pill tone-warning">dados desatualizados (+24h sem execução bem-sucedida)</span>}
+    <small>última tentativa: {syncDt(s.lastAttemptAt)} · último sucesso: {syncDt(s.lastSuccessAt)}</small>
+    {s.state==="falha"&&<small className="rentab-source-note">{s.note}</small>}
+   </div>)}
+  </div>
+ </section>;
+}
+
+function useStockAlerts(){
+ const [alerts,setAlerts]=useState<ActionItem[]>([]);
+ const [loading,setLoading]=useState(true);
+ async function load(){const r=await fetch("/api/intelligence/action-plan?domain=estoque");if(r.ok)setAlerts((await r.json()).items||[]);setLoading(false)}
+ useEffect(()=>{load()},[]); // eslint-disable-line react-hooks/set-state-in-effect -- carga inicial via fetch, mesmo padrão já usado nas outras abas do módulo
+ return {alerts,loadingAlerts:loading,reloadAlerts:load};
+}
+
+/** "Central de atenção" (OS Sprint 02, item 5) — alertas de estoque abertos, ordenados por
+ *  capital imobilizado (maior primeiro), igual ao critério de priorização já usado no
+ *  addendum do contrato OpenClaw (ver docs/CONTRATO-OPENCLAW.md). */
+function AttentionCenter({alerts,loading,onNavigate}:{alerts:ActionItem[];loading:boolean;onNavigate:()=>void}){
+ const open=alerts.filter(a=>a.status!=="concluido").sort((a,b)=>(b.capital_tied_up||0)-(a.capital_tied_up||0));
+ const capitalTotal=open.reduce((s,a)=>s+(a.capital_tied_up||0),0);
+ if(loading)return <section className="panel"><p className="loading">Carregando central de atenção…</p></section>;
+ return <section className="panel">
+  <div className="table-head" style={{border:0,padding:"4px 0 14px"}}><strong>Central de atenção — estoque</strong><span> · {open.length} alerta(s) aberto(s) · {money(capitalTotal)} em capital imobilizado</span>{open.length>0&&<button className="secondary" style={{marginLeft:"auto"}} onClick={onNavigate}>Ver todos na aba Estoque →</button>}</div>
+  {open.length?<div className="intel-body">{open.slice(0,5).map(a=><div className="intel-action-card" key={a.id}>
+   <div><strong>{a.title}</strong><small>{a.priority} · {a.sku||"sem SKU"}{a.capital_tied_up?` · ${money(a.capital_tied_up)} imobilizado(s)`:""}</small></div>
+   <p>{a.problem}</p>
+  </div>)}</div>:<div className="cmv-empty small"><span>✓</span><p>Nenhum alerta de estoque aberto no momento.</p></div>}
+ </section>;
+}
+
 function OverviewTab({onNavigate}:{onNavigate:(t:SupplyTab)=>void}){
  const [summary,setSummary]=useState({total:0,zerado:0,abaixoMinimo:0,parado90:0,estoqueValorCusto:0});
  const [purchasing,setPurchasing]=useState({valorARepor:0,itensAbaixoDaRegua:0,zeradosQueVendem:0});
  const [supplierCount,setSupplierCount]=useState(0);
  const [loading,setLoading]=useState(true);
+ const {alerts,loadingAlerts}=useStockAlerts();
 
  useEffect(()=>{
   (async()=>{
@@ -81,6 +135,7 @@ function OverviewTab({onNavigate}:{onNavigate:(t:SupplyTab)=>void}){
    <article className="panel" style={{cursor:"pointer"}} onClick={()=>onNavigate("fornecedores")}><span>Fornecedores cadastrados</span><strong>{supplierCount}</strong></article>
   </section>
   <p className="rentab-diagnosis">Clique em qualquer indicador pra abrir a aba correspondente. Pra corrigir um custo ausente, estimado ou inconsistente, use a aba &quot;Gestão de custos&quot;.</p>
+  <AttentionCenter alerts={alerts} loading={loadingAlerts} onNavigate={()=>onNavigate("estoque")}/>
  </>;
 }
 
@@ -90,15 +145,100 @@ const stockAlertLabels:Record<StockAlert,string>={zerado:"Estoque zerado",abaixo
 const stockAlertClass:Record<StockAlert,string>={zerado:"alert-critical",abaixo_minimo:"alert-warning",excesso:"alert-info",parado_30:"alert-muted",parado_60:"alert-muted",parado_90:"alert-critical"};
 const stockSeverity:Record<StockAlert,number>={zerado:4,abaixo_minimo:3,parado_90:2,parado_60:2,parado_30:1,excesso:1};
 
-/** Lente dedicada de estoque sobre os mesmos dados de /api/products (nenhuma lógica nova de
- *  estoque — a OS pede explicitamente deixar aprimoramentos de estoque pra etapas
- *  posteriores). Só reorganiza/prioriza por criticidade o que já existe na aba Produtos. */
+const stockOverviewLabels:Record<string,string>={recem_chegado:"Recém-chegado (em carência)",nunca_vendeu:"Nunca vendeu",historico_insuficiente:"Histórico insuficiente (confirmar manualmente)",parado_30:"30-59 dias sem vender",parado_60:"60-89 dias sem vender",parado_90:"90-119 dias sem vender",parado_120:"120-179 dias sem vender",parado_180:"180+ dias sem vender (abandono)",normal:"Giro normal"};
+
+type StockIntelConfigResp={diasLeve:number;diasModerado:number;diasSevero:number;diasCritico:number;diasAbandono:number;diasCarenciaRecemChegado:number;multiplicadorExcesso:number;coberturaRupturaDias:number};
+
+/** Painel de limiares configuráveis (OS item 4: "os períodos e limites deverão ser
+ *  configuráveis"). Fica fechado por padrão pra não poluir a aba — a régua padrão da OS
+ *  (30/60/90/120/180) já vem pronta sem precisar abrir isso. */
+function StockConfigPanel({config,onSaved}:{config:StockIntelConfigResp;onSaved:(c:StockIntelConfigResp)=>void}){
+ const [open,setOpen]=useState(false);
+ const [form,setForm]=useState(config);
+ const [saving,setSaving]=useState(false);
+ const [error,setError]=useState("");
+ useEffect(()=>setForm(config),[config]); // eslint-disable-line react-hooks/set-state-in-effect -- sincroniza o formulário com a configuração recém-carregada do servidor, não é estado derivável no render
+ async function save(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();setSaving(true);setError("");
+  const r=await fetch("/api/stock-intelligence/config",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify(form)});
+  const d=await r.json();
+  setSaving(false);
+  if(!r.ok){setError(d.error||"Não foi possível salvar.");return}
+  onSaved(d.config);setOpen(false);
+ }
+ return <section className="panel" style={{marginBottom:14}}>
+  <div className="table-head" style={{border:0,padding:"4px 0"}}><strong>Limiares de estoque parado</strong><button className="secondary" style={{marginLeft:"auto"}} onClick={()=>setOpen(o=>!o)}>{open?"Fechar":"Configurar"}</button></div>
+  {open&&<form onSubmit={save} className="product-edit-form" style={{marginTop:10}}>
+   {error&&<div className="form-error cmv-error">{error}</div>}
+   <label>Leve (dias)<input type="number" min={1} value={form.diasLeve} onChange={e=>setForm({...form,diasLeve:Number(e.target.value)})} required/></label>
+   <label>Moderado (dias)<input type="number" min={1} value={form.diasModerado} onChange={e=>setForm({...form,diasModerado:Number(e.target.value)})} required/></label>
+   <label>Severo (dias)<input type="number" min={1} value={form.diasSevero} onChange={e=>setForm({...form,diasSevero:Number(e.target.value)})} required/></label>
+   <label>Crítico (dias)<input type="number" min={1} value={form.diasCritico} onChange={e=>setForm({...form,diasCritico:Number(e.target.value)})} required/></label>
+   <label>Abandono (dias)<input type="number" min={1} value={form.diasAbandono} onChange={e=>setForm({...form,diasAbandono:Number(e.target.value)})} required/></label>
+   <label>Carência de produto recém-chegado (dias)<input type="number" min={0} value={form.diasCarenciaRecemChegado} onChange={e=>setForm({...form,diasCarenciaRecemChegado:Number(e.target.value)})} required/></label>
+   <label>Multiplicador de excesso (× média mensal)<input type="number" min={1.1} step={0.1} value={form.multiplicadorExcesso} onChange={e=>setForm({...form,multiplicadorExcesso:Number(e.target.value)})} required/></label>
+   <label>Cobertura mínima — risco de ruptura (dias)<input type="number" min={1} value={form.coberturaRupturaDias} onChange={e=>setForm({...form,coberturaRupturaDias:Number(e.target.value)})} required/></label>
+   <button className="primary" disabled={saving}>{saving?"Salvando…":"Salvar limiares"}</button>
+  </form>}
+ </section>;
+}
+
+const priorityPill:Record<string,string>={alta:"negativa",média:"abaixo_piso",baixa:"bom"};
+
+/** Lista completa da central de atenção de estoque — status/responsável editáveis, mesmo
+ *  padrão já usado em "Plano de ação" da Inteligência Comercial (reaproveitado, não
+ *  duplicado — ver app/IntelligenceView.tsx PlanoAcao). */
+function StockAttentionList({alerts,loading,onReload}:{alerts:ActionItem[];loading:boolean;onReload:()=>void}){
+ const [statusFilter,setStatusFilter]=useState("");
+ const [detecting,setDetecting]=useState(false);
+ const [notice,setNotice]=useState("");
+ async function update(id:number,patch:Record<string,unknown>){await fetch("/api/intelligence/action-plan",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({id,...patch})});await onReload()}
+ async function detect(){
+  setDetecting(true);setNotice("");
+  try{const r=await fetch("/api/stock-intelligence/detect",{method:"POST"});const d=await r.json();if(r.ok)setNotice(`${d.created} novo(s) · ${d.updated} atualizado(s) · ${d.reopened||0} reaberto(s) · ${d.resolved} resolvido(s) automaticamente.`);await onReload()}
+  finally{setDetecting(false)}
+ }
+ const filtered=(statusFilter?alerts.filter(a=>a.status===statusFilter):alerts).slice().sort((a,b)=>(b.capital_tied_up||0)-(a.capital_tied_up||0));
+ return <section className="panel" style={{marginTop:14}}>
+  <div className="table-head" style={{border:0,padding:"4px 0 14px",flexWrap:"wrap",gap:8}}>
+   <strong>Central de atenção — todos os alertas</strong><span> · {filtered.length} item(ns)</span>
+   <select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} style={{marginLeft:"auto"}}><option value="">Todos os status</option><option value="pendente">Pendente</option><option value="em_andamento">Em andamento</option><option value="concluido">Concluído</option></select>
+   <button className="secondary" disabled={detecting} onClick={detect}>{detecting?"Detectando…":"↻ Detectar agora"}</button>
+  </div>
+  {notice&&<div className="connection-success cmv-error" style={{marginBottom:10}}><strong>{notice}</strong></div>}
+  {loading?<div className="loading">Carregando…</div>:
+  <div className="intel-body">{filtered.length?filtered.map(a=><div className="intel-action-card" key={a.id}>
+   <div><strong>{a.title}</strong><small className={`margin-pill ${priorityPill[a.priority]||""}`}>{a.priority}</small></div>
+   <p>{a.problem}</p>
+   {a.evidence&&<p className="rentab-diagnosis">{a.evidence}</p>}
+   <p className="rentab-diagnosis"><em>Ação recomendada:</em> {a.action}</p>
+   {a.history?.length>0&&<details><summary>Histórico ({a.history.length})</summary>{a.history.map((h,i)=><div className="line" key={i}><span>{new Date(h.at).toLocaleString("pt-BR")} · {h.by}</span><span>{h.note}</span></div>)}</details>}
+   <div className="intel-action-footer">
+    <select value={a.status} onChange={e=>update(a.id,{status:e.target.value})}><option value="pendente">Pendente</option><option value="em_andamento">Em andamento</option><option value="concluido">Concluído</option></select>
+    <input defaultValue={a.responsible} placeholder="Responsável" onBlur={e=>{if(e.target.value!==a.responsible)update(a.id,{responsible:e.target.value})}}/>
+   </div>
+  </div>):<div className="cmv-empty small"><span>✓</span><p>Nenhum alerta de estoque nesse filtro.</p></div>}</div>}
+ </section>;
+}
+
+/** Lente dedicada de estoque sobre os mesmos dados de /api/products, agora acrescida dos
+ *  indicadores inteligentes da Sprint 02 (OS item 4: capital imobilizado, régua estendida
+ *  de parado, excesso, risco de ruptura, sem anúncio digital) e da central de atenção
+ *  (item 5). A tabela original de alertas simples (zerado/abaixo do mínimo/90 dias/excesso)
+ *  é preservada tal como estava — nenhuma funcionalidade da Sprint 01 foi removida. */
 function StockTab(){
  const [products,setProducts]=useState<StockProduct[]>([]);
  const [loading,setLoading]=useState(true);
  const [alertFilter,setAlertFilter]=useState<StockAlert|"">("");
+ const [overview,setOverview]=useState<StockOverviewResp|null>(null);
+ const [config,setConfig]=useState<StockIntelConfigResp|null>(null);
+ const {alerts,loadingAlerts,reloadAlerts}=useStockAlerts();
 
- useEffect(()=>{fetch("/api/products").then(r=>r.ok?r.json():null).then(d=>{if(d)setProducts(d.products||[])}).finally(()=>setLoading(false))},[]);
+ async function loadOverview(){
+  const r=await fetch("/api/stock-intelligence/overview");
+  if(r.ok){const d=await r.json();setOverview(d);setConfig(d.config)}
+ }
+ useEffect(()=>{fetch("/api/products").then(r=>r.ok?r.json():null).then(d=>{if(d)setProducts(d.products||[])}).finally(()=>setLoading(false));loadOverview()},[]); // eslint-disable-line react-hooks/set-state-in-effect -- carga inicial via fetch, mesmo padrão já usado nas outras abas do módulo
 
  const severityOf=(p:StockProduct)=>p.alerts.reduce((max,a)=>Math.max(max,stockSeverity[a]||0),0);
  const filtered=(alertFilter?products.filter(p=>p.alerts.includes(alertFilter)):products).slice().sort((a,b)=>severityOf(b)-severityOf(a));
@@ -112,8 +252,25 @@ function StockTab(){
    <article className="panel alert-muted-card"><span>90+ dias sem venda</span><strong>{summary.parado90}</strong></article>
    <article className="panel"><span>Excesso de estoque</span><strong>{summary.excesso}</strong></article>
   </section>
-  <section className="cmv-filters panel">
-   <label>Alerta<select value={alertFilter} onChange={e=>setAlertFilter(e.target.value as StockAlert|"")}><option value="">Todos (ordenado por criticidade)</option>{Object.entries(stockAlertLabels).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
+
+  {overview&&<>
+   <section className="cmv-kpis" style={{marginTop:14}}>
+    <article className="panel"><span>Capital imobilizado (sem kit)</span><strong>{money(overview.overview.capitalImobilizadoTotal)}</strong><small>{overview.overview.produtosConsiderados} produto(s) considerados · {overview.overview.produtosExcluidosPorSeremKit} kit(s) excluído(s) do cálculo</small></article>
+    <article className="panel alert-muted-card"><span>Capital parado (30+ dias sem vender)</span><strong>{money(overview.overview.capitalImobilizadoParado)}</strong></article>
+    <article className="panel alert-warning-card"><span>Risco de ruptura</span><strong>{overview.overview.rupturaCount}</strong><small>cobertura abaixo do limite configurado</small></article>
+    <article className="panel"><span>Excesso de estoque (régua inteligente)</span><strong>{overview.overview.excessoCount}</strong></article>
+    <article className="panel"><span>Disponíveis sem anúncio digital</span><strong>{overview.semAnuncioCount}</strong><small>estoque &gt; 0, sem nenhum anúncio cadastrado</small></article>
+   </section>
+   <p className="rentab-diagnosis">Este capital imobilizado exclui kits do cálculo (o estoque de um kit é virtual, derivado dos componentes — contar os dois duplicaria o mesmo capital físico). Por isso pode ser diferente do &quot;estoque a custo&quot; mostrado em Produtos/Visão geral, que soma todos os produtos sem essa distinção — ver docs/FG-GESTAO-SUPRIMENTOS-SPRINT02.md para a comparação dos dois números com dado real.</p>
+   <section className="cmv-kpis" style={{marginTop:4}}>
+    {Object.entries(overview.overview.contagem).filter(([k])=>k!=="normal").map(([k,v])=><article className="panel" key={k}><span>{stockOverviewLabels[k]||k}</span><strong>{v}</strong></article>)}
+   </section>
+   {config&&<div style={{marginTop:14}}><StockConfigPanel config={config} onSaved={c=>setConfig(c)}/></div>}
+   <SyncStatusPanel syncStatus={overview.syncStatus}/>
+  </>}
+
+  <section className="cmv-filters panel" style={{marginTop:14}}>
+   <label>Alerta (régua simples)<select value={alertFilter} onChange={e=>setAlertFilter(e.target.value as StockAlert|"")}><option value="">Todos (ordenado por criticidade)</option>{Object.entries(stockAlertLabels).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
   </section>
   <section className="panel cmv-table">
    <div className="cmv-columns" style={{gridTemplateColumns:"1.6fr .7fr .7fr .7fr 1fr 1.3fr"}}><span>Produto</span><span>Estoque</span><span>Mínimo</span><span>Máximo</span><span>Localização</span><span>Alertas</span></div>
@@ -127,6 +284,8 @@ function StockTab(){
      <span data-label="Alertas" className="alert-badges">{p.alerts.length?p.alerts.map(a=><i className={stockAlertClass[a]} key={a}>{stockAlertLabels[a]}</i>):<i className="alert-ok">Sem alertas</i>}</span>
     </div>):<div className="cmv-empty"><span>✓</span><strong>Nenhum produto com esse filtro</strong><p>Ajuste o filtro de alerta.</p></div>}
   </section>
+
+  <StockAttentionList alerts={alerts} loading={loadingAlerts} onReload={reloadAlerts}/>
  </div>;
 }
 

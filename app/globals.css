@@ -456,6 +456,16 @@
 .suprim-area .cmv-columns{background:#fff}
 .suprim-area .cmv-columns span{font-size:10px;font-weight:800;color:var(--muted);letter-spacing:.03em}
 .suprim-area .cmv-table{font-variant-numeric:tabular-nums}
+/* Central de atenção / lista de alertas do Estoque Inteligente (Sprint 02) reaproveita
+   .intel-action-card/.intel-action-footer (já usadas pelo Plano de ação da Inteligência
+   Comercial, Etapa 6 — anterior à padronização .returns-v2-*) — mesmo escopo .suprim-area,
+   mesma técnica já usada acima (nunca edita a classe-base compartilhada, só o que aparece
+   dentro de .suprim-area), trazendo a tipografia pro mesmo padrão de valor/rótulo já usado no
+   resto deste módulo (ajuste da revisão de pré-implantação, item 6). */
+.suprim-area .intel-action-card{border-radius:10px}
+.suprim-area .intel-action-card>div:first-child strong{font-size:13px;font-weight:650}
+.suprim-area .intel-action-card p{font-size:12.5px}
+.suprim-area .intel-action-footer select{height:36px}
 .suprim-subnav{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
 .suprim-grid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(300px,1fr);gap:14px;align-items:start}
 .suprim-area .detail{padding:16px}

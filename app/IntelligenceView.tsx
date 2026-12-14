@@ -258,7 +258,10 @@ function EstoqueCompras(){
 
 function PlanoAcao(){
  const [items,setItems]=useState<ActionItem[]>([]);
- async function load(){const r=await fetch("/api/intelligence/action-plan");if(r.ok)setItems((await r.json()).items||[])}
+ // domain=comercial explícito (Sprint 02, item 8 da pré-implantação): sem isso, os alertas
+ // de estoque (domain='estoque', gerados pelo Estoque Inteligente) apareceriam misturados
+ // aqui no Plano de ação da Inteligência Comercial — a mesma rota agora serve os dois.
+ async function load(){const r=await fetch("/api/intelligence/action-plan?domain=comercial");if(r.ok)setItems((await r.json()).items||[])}
  useEffect(()=>{load()},[]);
  async function updateStatus(id:number,status:string){await fetch("/api/intelligence/action-plan",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({id,status})});await load()}
  return <section className="panel intel-panel">

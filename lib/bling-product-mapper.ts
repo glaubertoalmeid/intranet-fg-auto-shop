@@ -61,5 +61,13 @@ export const mapProduct=(p:AnyRecord)=>{
   stock_physical:num(record(p.estoque).saldoVirtualTotal||record(p.estoque).saldoFisicoTotal),
   status:text(p.situacao)==="I"?"inativo":"ativo",
   format:text(p.formato),
+  // Unidade de venda do Bling (UN, CX, KG, L, M...) — capturada só pra EXIBIÇÃO/transparência
+  // (ajuste da revisão de pré-implantação Sprint 02, item 3: "considerar unidades de medida" na
+  // conciliação do capital imobilizado). Não afeta nenhum cálculo: custo e estoque já vêm do
+  // Bling na MESMA unidade um do outro sempre (precoCusto é sempre "custo por 1 unidade de
+  // venda", qualquer que seja essa unidade) — então estoque×custo já é monetariamente correto
+  // independente do rótulo. O rótulo só evita que alguém estranhe uma quantidade pequena/grande
+  // de um produto vendido em CX/KG/L achando que é um erro de sincronização.
+  unit:text(p.unidade)||"UN",
  };
 };

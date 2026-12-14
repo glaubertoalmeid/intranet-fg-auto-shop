@@ -7,6 +7,8 @@ import { checkMlStatus } from "../app/api/marketplaces/mercado-livre/status-chec
 import { processPendingPublishJobs } from "../lib/shopee-publish";
 import { initPublishJobs } from "../lib/publish-jobs";
 import { syncAllProducts } from "../lib/products";
+import { syncPurchaseHistory } from "../lib/purchase-history";
+import { runStockDetection } from "../app/api/stock-intelligence/detect/route";
 import { restoreBlackPrices } from "../app/api/admin/restore-black-prices/route";
 import { logAudit } from "../lib/audit";
 import { coverageTag } from "../lib/cmv-client";
@@ -77,6 +79,10 @@ const PUBLISH_JOBS_CRON = "12-59/15 * * * *";
 // via webhook do Bling (estoque.*/produto.*) ou clique manual em "Sincronizar"; sem os dois,
 // o Radar/Necessidade de compra ficava comprando com base em estoque de dias atrás sem
 // nenhum aviso. Duas vezes por hora é o bastante pra decisão de compra, sem pesar na API do Bling.
+// Sprint 02 (Estoque Inteligente): este mesmo cron também sincroniza o histórico de compras
+// (lib/purchase-history.ts) e roda a detecção de alertas de estoque (app/api/stock-
+// intelligence/detect) logo em seguida — de carona, não um cron próprio (ver nota abaixo
+// sobre o teto de 5 triggers do plano gratuito, já esgotado).
 const PRODUCTS_SYNC_CRON = "17,47 * * * *";
 
 // Encerramento da campanha Black Friday 2026 (01/12 00h00 America/Fortaleza = 03h00 UTC).
@@ -137,8 +143,53 @@ async function runScheduledSync(cron: string) {
       const processed = await processPendingPublishJobs(3);
       if (processed > 0) await logAudit({ user: "Automático (cron)", action: "agent.publish_jobs_tick", target: "shopee", detail: `${processed} job(s) processado(s)` });
     } else if (cron === PRODUCTS_SYNC_CRON) {
-      const result = await syncAllProducts();
-      await logAudit({ user: "Automático (cron)", action: "products.sync", detail: `${result.imported} produto(s)${result.truncated ? " · truncado (catálogo maior que o teto de sub-requisições de uma execução)" : ""}` });
+      try {
+        const result = await syncAllProducts();
+        await logAudit({ user: "Automático (cron)", action: "products.sync", detail: `${result.imported} produto(s)${result.truncated ? " · truncado (catálogo maior que o teto de sub-requisições de uma execução)" : ""}` });
+      } catch (error) {
+        await logAudit({ user: "Automático (cron)", action: "products.sync_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
+      }
+      // De carona no mesmo cron (Sprint 02, item 2) — nenhum dos dois cabe num cron próprio:
+      // o plano gratuito do Workers só permite 5 triggers, já todos ocupados (ver comentário
+      // acima). Orçamento combinado revalidado na revisão de pré-implantação (item 4): o "42"
+      // de syncAllProducts cobre só o laço de páginas — syncLastSaleDates (chamado por dentro
+      // dela) soma MAIS até ~5 chamadas ao Supabase (paginação de cmv_sales + 1 RPC), não
+      // incluídas nesse número; e runStockDetection (abaixo) TAMBÉM conta — toda chamada ao
+      // Supabase pesa no teto do Worker, não só chamada ao Bling (ver CLAUDE.md, "Cloudflare
+      // Workers subrequest budget"). Teto teórico combinado se tudo bater o pior caso ao mesmo
+      // tempo: ~47 (produtos, com syncLastSaleDates) + 6 (compras) + 10 (detecção, com teto
+      // próprio desde este ajuste) = 63, acima do limite de 50 do Worker — MAS hoje, com o
+      // catálogo e volume de vendas reais (centenas de produtos, poucos milhares de vendas),
+      // o total realista fica bem abaixo disso (~15-20); cada etapa já tem try/catch e log de
+      // erro próprios, então se o teto estourar primeiro numa etapa anterior, as seguintes
+      // falham de forma visível (log de erro) e tentam de novo no próximo tick, sem corromper
+      // dado nenhum — não é silencioso, mas também não é uma garantia formal de nunca estourar
+      // à medida que o catálogo/base de vendas crescer. Ver docs/FG-GESTAO-SUPRIMENTOS-
+      // SPRINT02.md (seção de orçamento de sub-requisições) pra números reais e recomendação
+      // de endurecer isso com um orçamento único compartilhado entre as três etapas, se/quando
+      // o volume justificar.
+      try {
+        const result = await syncPurchaseHistory();
+        const bf = result.backfill;
+        const bfDetail = bf.complete
+          ? "histórico retroativo completo (ou piso de busca alcançado)"
+          : bf.windowFrom
+          ? `retroativo ${bf.windowFrom}..${bf.windowTo}: ${bf.imported} linha(s)${bf.truncated ? " · truncado, retenta a mesma janela" : ""}`
+          : "retroativo aguardando (ver purchase_backfill_complete)";
+        await logAudit({ user: "Automático (cron)", action: "products.purchase_history_sync", detail: `${result.imported} linha(s) de compra (recente) · ${result.notesChecked} NF-e(s) verificada(s)${result.truncated ? " · truncado neste ciclo" : ""} · ${bfDetail}` });
+      } catch (error) {
+        await logAudit({ user: "Automático (cron)", action: "products.purchase_history_sync_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
+      }
+      // Detecção de alertas de estoque (Sprint 02, item 5) — lê products/cmv_sales (já
+      // sincronizados acima) e escreve em action_plan; não chama o Bling, mas CADA chamada ao
+      // Supabase também pesa no teto do Worker (ver nota acima) — por isso tem teto de
+      // escrita próprio (WRITE_SUBREQUEST_BUDGET em app/api/stock-intelligence/detect/route.ts).
+      try {
+        const result = await runStockDetection("Automático (cron)");
+        await logAudit({ user: "Automático (cron)", action: "stock_intelligence.detect", detail: `${result.created} nova(s) · ${result.updated} atualizada(s) · ${result.reopened} reaberta(s) · ${result.resolved} resolvida(s) automaticamente · ${result.candidates} candidato(s) no total${result.truncated ? " · truncado neste ciclo (sobra pro próximo)" : ""}${result.errors ? ` · ${result.errors} erro(s) de escrita` : ""}` });
+      } catch (error) {
+        await logAudit({ user: "Automático (cron)", action: "stock_intelligence.detect_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
+      }
     }
   } catch (error) {
     await logAudit({ user: "Automático (cron)", action: "cmv.sync_error", target: cron, detail: error instanceof Error ? error.message : "erro desconhecido" });

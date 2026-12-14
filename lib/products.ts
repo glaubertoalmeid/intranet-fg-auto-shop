@@ -8,6 +8,10 @@ const list=(v:unknown)=>Array.isArray(v)?v:[];
 // Cloudflare) — cada chamada ao Bling ou ao Supabase conta. Cada página gasta 2 (lista +
 // upsert), então esse teto cobre uns 20 mil produtos antes de truncar; ainda assim, para
 // catálogos enormes, o usuário precisa clicar em Sincronizar de novo pra pegar o resto.
+// Nota (revisão de pré-implantação Sprint 02, item 4): este teto cobre só o laço de páginas
+// abaixo — syncLastSaleDates(), chamada no fim desta função, soma chamadas EXTRAS ao Supabase
+// (paginação de cmv_sales + 1 RPC) não contabilizadas aqui; ver worker/index.ts pro orçamento
+// combinado real do cron que chama syncAllProducts de carona com outras duas rotinas.
 const SUBREQUEST_BUDGET=42;
 
 /** Pulls the full catalog from Bling and upserts every product into Supabase's products table.

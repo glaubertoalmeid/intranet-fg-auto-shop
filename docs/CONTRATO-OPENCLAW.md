@@ -227,3 +227,70 @@ Nenhuma das duas pode ser apagada pelo contrato — é só leitura/apêndice.
 Permitir alteração comercial automática (ex.: o próprio OpenClaw aprovar um reajuste simulado)
 exigiria uma nova OS explícita, com autorização separada de Glauber — não está implícito neste
 contrato nem deve ser inferido dele.
+
+## Addendum — FG-GESTAO-SUPRIMENTOS Sprint 02 (Estoque Inteligente)
+
+A partir desta sprint, o contrato ganha um segundo par de endpoints, cobrindo a "central de
+atenção" de estoque (`action_plan` com `domain='estoque'`, gerada automaticamente por
+`app/api/stock-intelligence/detect`) — ver OS item 7: "autonomia do Pantera será de leitura,
+análise, recomendação e acompanhamento (não execução)". Mesma autenticação (Bearer
+compartilhado ou dedicado por agente), mesma allow-list, mesmos limites de tamanho de campo
+(2000 caracteres) do contrato original — **não repetidos aqui**, ver seções acima.
+
+### `GET /api/integrations/openclaw/stock-alerts`
+
+Lista os alertas de estoque, **ordenados por capital imobilizado (maior primeiro)** — OS item 7:
+"priorizar oportunidades pelo capital imobilizado". Paginado (`limit`/`offset`, mesmos limites do
+endpoint original). Filtros opcionais: `status` (`pendente`\|`em_andamento`\|`concluido`),
+`priority` (`alta`\|`média`\|`baixa`).
+
+```bash
+curl -H "Authorization: Bearer $OPENCLAW_API_KEY" \
+  "https://intranet-fg-auto-shop.glaubertoalmeid.workers.dev/api/integrations/openclaw/stock-alerts?status=pendente&limit=50"
+```
+
+Cada item traz `sku`, `stock_quantity`, `days_without_sale`, `capital_tied_up`, `title`
+(produto + condição), `problem`, `evidence`, `action` (ação recomendada), `priority`, `status`,
+`responsible`, `history` e `dedup_key`. Um alerta que já foi resolvido (`status=concluido`) é
+como o Pantera "verifica se a condição persiste" (OS item 7) sem precisar de nenhuma lógica
+própria — mas **o evento no histórico não é sempre `resolvida_automaticamente` genérico**
+(ajuste da revisão de pré-implantação, item 5: uma resolução nunca pode ser interpretada
+automaticamente como recuperação de capital por venda sem confirmar a causa real). Os eventos
+possíveis e o que cada um significa:
+- `resolvida_automaticamente_venda` — uma venda nova foi confirmada (dias sem vender diminuiu
+  desde a última detecção). Esta é a única variante que representa recuperação de capital real.
+- `resolvida_automaticamente_estoque_reduzido` — estoque caiu (excesso deixou de valer), mas
+  pode ter sido venda OU correção de cadastro/baixa manual no Bling — **não confirmado como
+  venda**, confira a origem antes de contar como recuperação.
+- `resolvida_automaticamente_reposicao` — estoque subiu (risco de ruptura deixou de valer) por
+  reposição/compra — nunca é venda.
+- `resolvida_automaticamente_demanda` — a condição (excesso ou risco de ruptura) deixou de valer
+  porque a velocidade de vendas mudou, sem variação de estoque — não é recuperação de capital.
+- `resolvida_automaticamente_inativacao` — o produto foi desativado/removido do catálogo ativo —
+  não é venda nem reposição, só deixou de ser avaliado.
+- `resolvida_automaticamente_indeterminado` — a condição parou de ser observada sem evidência de
+  venda (ex.: limiares de configuração foram alterados) — causa não confirmada.
+- `reaberta` — uma condição já resolvida voltou a ocorrer.
+
+### `POST /api/integrations/openclaw/stock-alerts`
+
+Acrescenta uma nota/recomendação auditável ao histórico de um alerta de estoque. Corpo:
+
+```json
+{"id":42,"agent":"pantera","note":"Confirmado no Mercado Livre: anúncio pausado desde 2026-11-02.","recommendation":"Reativar o anúncio antes de considerar promoção de preço."}
+```
+
+Igual ao endpoint original: não aceita `status`/`responsible` (mudança continua exclusiva da
+pessoa, via PATCH em `/api/intelligence/action-plan`), protegido contra nota duplicada
+(mesmo agente, mesmo texto, última entrada), e grava em `audit_log`
+(`stock_intelligence.occurrence_openclaw_note`). Diferença deliberada: a gravação aqui é
+read-then-write simples (sem a RPC transacional com lock de linha que `cmv_occurrences` tem) —
+aceitável dado o volume de escrita baixo esperado nesta fila; se isso mudar, aplicar o mesmo
+padrão transacional antes de aumentar a frequência de chamadas.
+
+### O que este addendum explicitamente NÃO cobre
+
+- Qualquer escrita em `products`, `cmv_sales`, `purchase_history` ou `stock_intelligence_config`.
+- Aprovar, criar ou enviar pedido de compra (`purchase_orders`).
+- Publicar, pausar ou editar qualquer anúncio em marketplace ou Nuvemshop.
+- Mudar `status`/`responsible` de um alerta — exclusivo da pessoa.

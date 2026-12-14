@@ -2,10 +2,15 @@
 import {FormEvent,useEffect,useState} from "react";
 
 type Alert="zerado"|"abaixo_minimo"|"excesso"|"parado_30"|"parado_60"|"parado_90";
-type Product={id:number;bling_product_id:string;sku:string;name:string;brand:string;category:string;supplier:string;cost:number;sale_price:number;stock_physical:number;min_stock:number;max_stock:number;location:string;status:string;last_sale_at:string;qty30:number;qty60:number;qty90:number;revenue90:number;abcClass:"A"|"B"|"C";alerts:Alert[]};
-type Summary={total:number;zerado:number;abaixoMinimo:number;parado90:number;estoqueValorCusto:number};
+type Product={id:number;bling_product_id:string;sku:string;name:string;brand:string;category:string;supplier:string;cost:number;sale_price:number;stock_physical:number;unit:string;min_stock:number;max_stock:number;location:string;status:string;last_sale_at:string;qty30:number;qty60:number;qty90:number;revenue90:number;abcClass:"A"|"B"|"C";alerts:Alert[]};
+type Summary={total:number;zerado:number;abaixoMinimo:number;parado90:number;estoqueValorCusto:number;reconciliacaoCapitalImobilizado?:{excluidoPorKit:number;excluidoPorInativo:number;corrigidoPorEstoqueNegativo:number}};
 type ListResponse={products:Product[];filters:{brands:string[];categories:string[]};summary:Summary};
-type Detail={product:Record<string,unknown>;sales:{qty30:number;qty60:number;qty90:number;revenue30:number};listings:{id:number;platform:string;status:string;sale_price:number;ml_permalink:string;ml_publish_status:string;shopee_item_id:string;shopee_publish_status:string}[];alerts:Alert[];daysOfCoverage:number|null;needsPurchase:boolean};
+type SalesByChannel={channel:string;quantity:number;revenue:number;grossProfit:number;grossMarginPct:number|null;firstSaleDate:string|null;lastSaleDate:string|null};
+type PurchaseHistoryEntry={date:string;supplier:string;unitCost:number;quantity:number;nfeNumero:string};
+type Purchases={firstPurchaseDate:string|null;lastPurchaseDate:string|null;lastPurchaseCost:number|null;suppliers:string[];history:PurchaseHistoryEntry[];hasData:boolean};
+type StockAlertRef={id:number;title:string;priority:string;status:string;created_at:string};
+type Detail={product:Record<string,unknown>;sales:{qty30:number;qty60:number;qty90:number;revenue30:number};salesByChannel:SalesByChannel[];firstSaleDate:string|null;lastSaleDate:string|null;listings:{id:number;platform:string;status:string;sale_price:number;ml_permalink:string;ml_publish_status:string;shopee_item_id:string;shopee_publish_status:string}[];alerts:Alert[];daysOfCoverage:number|null;needsPurchase:boolean;capitalInvested:number;isKit:boolean;firstSeenAt:string|null;purchases:Purchases;stockAlerts:StockAlertRef[]};
+const dateBr=(v:string|null)=>{if(!v)return "—";const raw=/^\d{4}-\d{2}-\d{2}/.test(v)?new Date(`${v.slice(0,10)}T12:00:00`):new Date(v);return Number.isNaN(raw.getTime())?"—":raw.toLocaleDateString("pt-BR")};
 
 const money=(v:number)=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(v||0);
 const alertLabels:Record<Alert,string>={zerado:"Estoque zerado",abaixo_minimo:"Abaixo do mínimo",excesso:"Excesso de estoque",parado_30:"30 dias sem venda",parado_60:"60 dias sem venda",parado_90:"90 dias sem venda"};
@@ -70,7 +75,7 @@ export default function ProductsView({openProductId}:{openProductId?:number|null
    <article className="panel alert-critical-card"><span>ESTOQUE ZERADO</span><strong>{summary.zerado}</strong></article>
    <article className="panel alert-warning-card"><span>ABAIXO DO MÍNIMO</span><strong>{summary.abaixoMinimo}</strong></article>
    <article className="panel alert-muted-card"><span>90+ DIAS SEM VENDA</span><strong>{summary.parado90}</strong></article>
-   <article className="panel"><span>ESTOQUE A CUSTO</span><strong>{money(summary.estoqueValorCusto)}</strong></article>
+   <article className="panel"><span>ESTOQUE A CUSTO</span><strong>{money(summary.estoqueValorCusto)}</strong>{summary.reconciliacaoCapitalImobilizado&&(summary.reconciliacaoCapitalImobilizado.excluidoPorKit||summary.reconciliacaoCapitalImobilizado.excluidoPorInativo||summary.reconciliacaoCapitalImobilizado.corrigidoPorEstoqueNegativo)?<small title="Diferença explicada em relação ao Capital Imobilizado (Estoque Inteligente): exclui kit e produto inativo, não reduz por estoque negativo.">Difere do Capital Imobilizado (ver Estoque) — kit/inativo/estoque negativo</small>:null}</article>
   </section>
 
   <section className="cmv-filters panel products-filters">
@@ -86,7 +91,7 @@ export default function ProductsView({openProductId}:{openProductId?:number|null
     <button className="cmv-columns products-columns product-row" key={p.id} onClick={()=>openDetail(p.id)}>
      <span><strong>{p.name}</strong><small>{p.sku||"Sem SKU"}</small></span>
      <span>{p.brand||"—"}</span>
-     <span>{p.stock_physical}</span>
+     <span>{p.stock_physical}{p.unit&&p.unit!=="UN"?` ${p.unit}`:""}</span>
      <span>{p.qty30}</span>
      <span><em className={`abc-badge abc-${p.abcClass}`}>{p.abcClass}</em></span>
      <span className="alert-badges">{p.alerts.length?p.alerts.slice(0,2).map(a=><i className={alertClass[a]} key={a}>{alertLabels[a]}</i>):<i className="alert-ok">Sem alertas</i>}</span>
@@ -102,16 +107,37 @@ export default function ProductsView({openProductId}:{openProductId?:number|null
      {detail.needsPurchase&&<span className="alert-critical">Necessidade de compra: SIM</span>}
     </div>
     <div className="product-detail-grid">
-     <div><span>Estoque atual</span><strong>{String(detail.product.stock_physical)}</strong></div>
+     <div><span>Estoque atual</span><strong>{String(detail.product.stock_physical)}{detail.product.unit&&detail.product.unit!=="UN"?` ${String(detail.product.unit)}`:""}</strong></div>
      <div><span>Custo</span><form onSubmit={saveCost} className="cost-edit-form"><input name="cost" type="number" step="0.01" min="0" defaultValue={Number(detail.product.cost)||""} placeholder="0,00"/><button className="secondary" disabled={costBusy}>{costBusy?"Salvando…":"Salvar"}</button></form></div>
      <div><span>Preço de venda</span><strong>{money(Number(detail.product.sale_price))}</strong></div>
      <div><span>Vendas 30 dias</span><strong>{detail.sales.qty30} un.</strong></div>
      <div><span>Vendas 90 dias</span><strong>{detail.sales.qty90} un.</strong></div>
      <div><span>Cobertura</span><strong>{detail.daysOfCoverage!=null?`${detail.daysOfCoverage.toFixed(0)} dias`:"—"}</strong></div>
+     <div><span>Capital investido em estoque</span><strong>{detail.isKit?"—":money(detail.capitalInvested)}</strong>{detail.isKit&&<small>Kit — estoque virtual, capital já contado nos componentes</small>}</div>
+     <div><span>Primeira venda registrada</span><strong>{dateBr(detail.firstSaleDate)}</strong></div>
+     <div><span>Última venda registrada</span><strong>{dateBr(detail.lastSaleDate)}</strong></div>
     </div>
     {costNotice&&<div className="connection-success cmv-error" style={{marginBottom:14}}><strong>{costNotice}</strong></div>}
     {detail.alerts.length>0&&<div className="detail-alerts">{detail.alerts.map(a=><i className={alertClass[a]} key={a}>{alertLabels[a]}</i>)}</div>}
     {detail.listings.length>0&&<div className="detail-listings"><strong>Anúncios</strong>{detail.listings.map(l=><span key={l.id}>{l.platform==="ml"||l.platform==="ambos"?`Mercado Livre: ${l.ml_publish_status||"—"}`:""} {l.shopee_item_id?`· Shopee: ${l.shopee_publish_status||"—"}`:""}</span>)}</div>}
+    {detail.listings.length===0&&Number(detail.product.stock_physical)>0&&<p className="rentab-diagnosis">Nenhum anúncio cadastrado nesta intranet pra este produto, apesar de haver estoque disponível (hipótese de lacuna de anúncio — não confirmada).</p>}
+
+    <div className="note">
+     <b>Histórico de vendas por canal</b><br/>
+     {detail.salesByChannel.length?detail.salesByChannel.map(c=><div key={c.channel} className="line"><span>{c.channel} · {c.quantity} un. · 1ª venda {dateBr(c.firstSaleDate)} · última {dateBr(c.lastSaleDate)}</span><b>{money(c.revenue)}<small> · lucro bruto {money(c.grossProfit)}{c.grossMarginPct!=null?` (${c.grossMarginPct.toFixed(1).replace(".",",")}%)`:""}</small></b></div>):<span className="rentab-diagnosis">Nenhuma venda registrada por esta aplicação ainda.</span>}
+     {detail.salesByChannel.length>0&&<small className="rentab-diagnosis">Lucro bruto = receita − custo histórico (sem comissão/frete/imposto do canal) — margem de contribuição completa por canal está na Gestão de Rentabilidade.</small>}
+    </div>
+
+    <div className="note">
+     <b>Histórico de compras {detail.purchases.suppliers.length?`· fornecedor(es): ${detail.purchases.suppliers.join(", ")}`:""}</b><br/>
+     {detail.purchases.hasData?<>
+      <span className="rentab-diagnosis">1ª compra sincronizada: {dateBr(detail.purchases.firstPurchaseDate)} · última: {dateBr(detail.purchases.lastPurchaseDate)}{detail.purchases.lastPurchaseCost!=null?` (${money(detail.purchases.lastPurchaseCost)}/un.)`:""}</span>
+      {detail.purchases.history.slice(0,10).map((h,i)=><div key={i} className="line"><span>NF {h.nfeNumero} · {dateBr(h.date)} · {h.supplier||"fornecedor não identificado"}</span><b>{h.quantity}x {money(h.unitCost)}</b></div>)}
+     </>:<span className="rentab-diagnosis">Dados insuficientes — este produto ainda não teve nenhuma NF-e de compra sincronizada (a sincronização incremental, ver lib/purchase-history.ts, cobre só a partir de quando começou a rodar; histórico anterior a isso não é inventado aqui).</span>}
+    </div>
+
+    {detail.stockAlerts.length>0&&<div className="note"><b>Alertas de estoque abertos</b><br/>{detail.stockAlerts.map(a=><div key={a.id} className="line"><span>{a.title}</span><b className={`margin-pill ${a.priority==="alta"?"negativa":a.priority==="média"?"abaixo_piso":"bom"}`}>{a.priority}</b></div>)}</div>}
+
     <form onSubmit={saveDetail} className="product-edit-form">
      <label>Estoque mínimo<input name="minStock" type="number" step="1" defaultValue={String(detail.product.min_stock)}/></label>
      <label>Estoque máximo<input name="maxStock" type="number" step="1" defaultValue={String(detail.product.max_stock)}/></label>

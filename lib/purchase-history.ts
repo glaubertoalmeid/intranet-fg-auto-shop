@@ -1,0 +1,158 @@
+import {blingApi} from "./bling.ts";
+import {getSupabase} from "./supabase.ts";
+export {summarizeProductPurchases,type ProductPurchaseSummary} from "./purchase-history-map.ts";
+
+type AnyRecord=Record<string,unknown>;
+const record=(v:unknown):AnyRecord=>v&&typeof v==="object"&&!Array.isArray(v)?v as AnyRecord:{};
+const list=(v:unknown)=>Array.isArray(v)?v:[];
+const num=(v:unknown)=>Number(v)||0;
+const text=(v:unknown)=>String(v??"").trim();
+const dateOnly=(d:Date)=>d.toISOString().slice(0,10);
+
+// Mesmo teto por invocação já usado em lib/products.ts, só que bem mais apertado: esta
+// sincronização roda "de carona" no PRODUCTS_SYNC_CRON (worker/index.ts), DEPOIS de
+// syncAllProducts() já ter gasto até ~47 (ver nota em lib/products.ts sobre syncLastSaleDates)
+// — sobra pouco do teto de 50 do Worker. Dividido em dois orçamentos pequenos e independentes
+// (recente + retroativo) em vez de um só maior, pra nenhum dos dois sozinho conseguir dominar
+// o espaço que sobra pro resto do cron (ver worker/index.ts pro orçamento combinado real).
+const RECENT_SUBREQUEST_BUDGET=3;
+const BACKFILL_SUBREQUEST_BUDGET=3;
+// Cada chamada de busca de NF-e é 1 página (até 100 notas) + 1 detalhe por nota pendente —
+// por isso o orçamento acima é de CHAMADAS, não de notas: no pior caso (nota com custo
+// zerado/sku ausente, filtrada depois), ainda assim já foi gasta 1 chamada de detalhe.
+const BACKFILL_WINDOW_DAYS=180;
+// Piso de busca retroativa (ajuste da revisão de pré-implantação, item 1: "respeitando os
+// limites da API") — não tenta reconstruir a história inteira da empresa sem limite. 10 anos
+// cobre qualquer produto realisticamente relevante pra recuperação de capital hoje; se o Bling
+// tiver notas mais antigas que isso, elas nunca são buscadas por este mecanismo (documentado
+// como limitação conhecida, não um bug). Ajustável aqui se precisar no futuro.
+const BACKFILL_FLOOR_DAYS=3650;
+
+/** Uma linha de NF-e de entrada já normalizada — uma por item de nota. */
+export type PurchaseHistoryRow={
+ bling_product_id:string;sku:string;product_name:string;supplier_name:string;
+ nfe_id:string;nfe_numero:string;nfe_date:string;unit_cost:number;quantity:number;
+};
+
+/** Busca NF-es de ENTRADA (compra, tipo=0) emitidas entre `from` e `to` (inclusive), mais
+ *  recentes primeiro — mesmo endpoint e mesmo filtro de lib/bling-nfe.ts, mas sem filtrar por
+ *  fornecedor (aqui o objetivo é popular purchase_history produto a produto, não procurar
+ *  por nome). Nunca escreve nada no Bling. */
+async function fetchPurchaseNfesInRange(from:string,to:string):Promise<{notes:AnyRecord[];spent:number}>{
+ const result=await blingApi(`/nfe?tipo=0&dataEmissaoInicial=${from}%2000:00:00&dataEmissaoFinal=${to}%2023:59:59&limite=100&pagina=1`);
+ return {notes:list(result.data).map(record),spent:1};
+}
+
+/** Linha da tabela de controle `purchase_history` (só pra descobrir o que já foi sincronizado
+ *  e não repetir chamada de detalhe — não precisamos do conteúdo, só do nfe_id). Usado só pelo
+ *  sync "pra frente" (recente); o backfill "pra trás" nunca revisita uma janela já processada
+ *  (o cursor só anda num sentido), então não precisa desta checagem. */
+async function alreadySyncedNfeIds():Promise<Set<string>>{
+ const {data,error}=await getSupabase().from("purchase_history").select("nfe_id").order("synced_at",{ascending:false}).limit(2000);
+ if(error)throw new Error(error.message);
+ return new Set((data||[]).map(r=>text((r as AnyRecord).nfe_id)));
+}
+
+/** Data da NF-e de compra mais antiga já sincronizada (cursor do backfill — derivado dos
+ *  próprios dados, nunca guardado à parte: evita uma coluna de controle a mais que poderia
+ *  dessincronizar do conteúdo real da tabela). Null = backfill ainda não trouxe nada. */
+async function oldestSyncedNfeDate():Promise<string|null>{
+ const {data}=await getSupabase().from("purchase_history").select("nfe_date").order("nfe_date",{ascending:true}).limit(1).maybeSingle().then(r=>r,()=>({data:null}));
+ return (data as {nfe_date:string}|null)?.nfe_date||null;
+}
+
+async function isBackfillComplete():Promise<boolean>{
+ const {data}=await getSupabase().from("stock_intelligence_config").select("purchase_backfill_complete").eq("id",1).maybeSingle().then(r=>r,()=>({data:null}));
+ return Boolean((data as {purchase_backfill_complete:boolean}|null)?.purchase_backfill_complete);
+}
+
+async function markBackfillComplete():Promise<void>{
+ await getSupabase().from("stock_intelligence_config").update({purchase_backfill_complete:true}).eq("id",1);
+}
+
+/** Converte um lote de NF-es (resumo de listagem) em linhas de purchase_history, detalhando
+ *  cada uma (o resumo da listagem não traz os itens) dentro do orçamento disponível. Pra uma
+ *  nota só parcialmente detalhada por falta de orçamento, retorna truncated=true SEM marcar
+ *  as não detalhadas como "vistas" — elas voltam a aparecer na mesma janela na próxima
+ *  execução (o backfill só avança o cursor quando a janela inteira foi processada). */
+async function importNfeBatch(notes:AnyRecord[],budgetLeft:number):Promise<{imported:number;processed:number;truncated:boolean}>{
+ const supabase=getSupabase();
+ let spent=0,imported=0,processed=0;
+ for(const n of notes){
+  if(spent>=budgetLeft)return {imported,processed,truncated:true};
+  let detail:AnyRecord;
+  try{detail=record((await blingApi(`/nfe/${text(n.id)}`)).data);spent++}
+  catch{processed++;continue}
+  processed++;
+  const supplierName=text(record(detail.contato).nome);
+  const nfeId=text(n.id),nfeNumero=text(n.numero||detail.numero),nfeDate=text(n.dataEmissao||detail.dataEmissao).slice(0,10);
+  if(!nfeDate)continue;
+  const rows:PurchaseHistoryRow[]=list(detail.itens).map(record)
+   .map(item=>({
+    bling_product_id:text(record(item.produto).id),
+    sku:text(item.codigo),
+    product_name:text(item.descricao),
+    supplier_name:supplierName,
+    nfe_id:nfeId,nfe_numero:nfeNumero,nfe_date:nfeDate,
+    unit_cost:num(item.valorUnitario||item.valor),
+    quantity:num(item.quantidade)||1,
+   }))
+   .filter(r=>r.sku&&r.unit_cost>0&&r.quantity>0);
+  if(!rows.length)continue;
+  const {error}=await supabase.from("purchase_history").upsert(rows,{onConflict:"nfe_id,sku"});
+  if(error)throw new Error(error.message);
+  imported+=rows.length;
+ }
+ return {imported,processed,truncated:false};
+}
+
+/** Etapa "pra frente" — já existia antes do ajuste de pré-implantação: pega só a janela
+ *  recente (60 dias), pra pegar compras novas rapidamente a cada execução do cron. */
+async function syncRecent():Promise<{imported:number;notesChecked:number;truncated:boolean}>{
+ const since=dateOnly(new Date(Date.now()-60*86400000)),hoje=dateOnly(new Date());
+ const {notes}=await fetchPurchaseNfesInRange(since,hoje);
+ const known=await alreadySyncedNfeIds();
+ const pending=notes.filter(n=>!known.has(text(n.id)));
+ const {imported,truncated}=await importNfeBatch(pending,RECENT_SUBREQUEST_BUDGET-1);
+ return {imported,notesChecked:pending.length,truncated};
+}
+
+/** Etapa "pra trás" (NOVA — ajuste da revisão de pré-implantação, item 1: "confirmar a
+ *  capacidade de recuperar o histórico de compras... anterior à implantação, implementando
+ *  recuperação histórica incremental, respeitando os limites da API"). Anda uma janela de
+ *  BACKFILL_WINDOW_DAYS por vez, da mais recente synced_at pra trás, até o piso configurado
+ *  ou até uma janela não trazer nenhuma NF-e (sinal de que não há compra mais antiga que isso
+ *  no Bling). Só avança o cursor quando a janela inteira foi processada dentro do orçamento —
+ *  se faltar orçamento no meio, a MESMA janela é retentada do zero na próxima execução (nunca
+ *  perde nota, só atrasa — mesmo princípio de "recuperação de falha" já usado no resto do
+ *  módulo). */
+async function syncBackfill():Promise<{imported:number;notesChecked:number;truncated:boolean;complete:boolean;windowFrom:string|null;windowTo:string|null}>{
+ if(await isBackfillComplete())return {imported:0,notesChecked:0,truncated:false,complete:true,windowFrom:null,windowTo:null};
+ const floor=dateOnly(new Date(Date.now()-BACKFILL_FLOOR_DAYS*86400000));
+ const oldest=await oldestSyncedNfeDate();
+ // Ainda não sincronizou nada (nem o "recente" acima encontrou nenhuma compra ainda) — começa
+ // a janela de backfill terminando ontem, pra não se sobrepor ao que syncRecent já cobre hoje.
+ const cursorTo=oldest?dateOnly(new Date(new Date(oldest).getTime()-86400000)):dateOnly(new Date(Date.now()-86400000));
+ if(cursorTo<floor){await markBackfillComplete();return {imported:0,notesChecked:0,truncated:false,complete:true,windowFrom:null,windowTo:null}}
+ const windowFromDate=new Date(Math.max(new Date(cursorTo).getTime()-BACKFILL_WINDOW_DAYS*86400000,new Date(floor).getTime()));
+ const windowFrom=dateOnly(windowFromDate);
+ const {notes}=await fetchPurchaseNfesInRange(windowFrom,cursorTo);
+ if(!notes.length){
+  // Janela sem nenhuma NF-e: ou já alcançou o piso (marca completo), ou é um hiato real de
+  // compras nesse período (não decide nada sozinho — só avança o cursor, continua procurando
+  // mais pra trás na próxima execução, sem se precipitar e marcar "completo" num hiato).
+  if(windowFrom<=floor)await markBackfillComplete();
+  return {imported:0,notesChecked:0,truncated:false,complete:windowFrom<=floor,windowFrom,windowTo:cursorTo};
+ }
+ const {imported,processed,truncated}=await importNfeBatch(notes,BACKFILL_SUBREQUEST_BUDGET-1);
+ return {imported,notesChecked:processed,truncated,complete:false,windowFrom,windowTo:cursorTo};
+}
+
+/** Ponto de entrada chamado pelo cron (worker/index.ts) — roda as duas etapas (recente +
+ *  backfill) numa só execução, cada uma com seu orçamento próprio (ver constantes acima).
+ *  Nunca inventa dado anterior ao que o Bling realmente tem (ou ao piso configurado). */
+export async function syncPurchaseHistory():Promise<{imported:number;notesChecked:number;truncated:boolean;backfill:{imported:number;notesChecked:number;truncated:boolean;complete:boolean;windowFrom:string|null;windowTo:string|null}}>{
+ const recent=await syncRecent();
+ const backfill=await syncBackfill();
+ return {...recent,backfill};
+}

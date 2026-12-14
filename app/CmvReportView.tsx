@@ -105,6 +105,7 @@ export default function CmvReportView({isMaster,openOccurrenceId,onInvestigateCo
  const [occResponsibleDraft,setOccResponsibleDraft]=useState(""),[occStatusDraft,setOccStatusDraft]=useState(""),[occNoteDraft,setOccNoteDraft]=useState("");
  const [simResult,setSimResult]=useState<SimResult|null>(null),[simBusy,setSimBusy]=useState(false);
  const [syncMenuOpen,setSyncMenuOpen]=useState(false);
+ const [stockAlertsBySku,setStockAlertsBySku]=useState<Record<string,{title:string;action:string;capital_tied_up:number;priority:string}>>({});
 
  // Descarta resposta de uma chamada antiga quando um filtro novo já disparou outra —
  // sem isso, uma rede lenta podia sobrescrever o relatório atual com um período/filtro
@@ -149,6 +150,16 @@ export default function CmvReportView({isMaster,openOccurrenceId,onInvestigateCo
  },[view]); // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{if(view==="dre")loadDre()},[from]); // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{if(view==="alertas")loadOccurrences()},[view,occStatusFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+ /** Item 6 da Sprint 02 (FG-GESTAO-SUPRIMENTOS): traz as recomendações do Estoque Inteligente
+  *  (Gestão de Suprimentos) pra dentro do diagnóstico por produto da Rentabilidade — só leitura,
+  *  nunca altera preço/anúncio/estoque a partir daqui. Carrega uma vez ao entrar na aba Produtos. */
+ useEffect(()=>{if(view==="produtos"&&!Object.keys(stockAlertsBySku).length)fetch("/api/intelligence/action-plan?domain=estoque").then(r=>r.ok?r.json():null).then(d=>{
+  // A rota não filtra por status na query (só por domain) — filtra aqui, e com mais de um
+  // alerta aberto pro mesmo SKU fica com o de maior capital imobilizado (o mais relevante).
+  const map:Record<string,{title:string;action:string;capital_tied_up:number;priority:string}>={};
+  for(const it of (d?.items||[]))if(it.sku&&it.status!=="concluido"&&(!map[it.sku]||(it.capital_tied_up||0)>map[it.sku].capital_tied_up))map[it.sku]={title:it.title,action:it.action,capital_tied_up:it.capital_tied_up||0,priority:it.priority};
+  setStockAlertsBySku(map);
+ })},[view]); // eslint-disable-line react-hooks/exhaustive-deps
 
  // "Colar rápido": cola um número de pedido ou SKU no campo e a busca já dispara,
  // sem precisar sair do campo (Tab/blur) pra aplicar o filtro.
@@ -527,6 +538,7 @@ export default function CmvReportView({isMaster,openOccurrenceId,onInvestigateCo
     <div className="line"><span>Margem de contribuição %</span><b>{pct(pc.contributionMarginPct)}</b></div>
    </>:<div className="line"><span>Lucro bruto (receita − CMV, sem taxas)</span><b>{money(selectedProduct.profit)}</b></div>}
    <div className="note"><b>{absent?"Custo ausente":"Limitação do cálculo"}</b><br/>{absent?"Não é possível determinar a margem com confiança — custo nunca registrado para este produto.":"Imposto usa alíquota configurada por canal, não o valor real do DAS/Simples; frete/comissão refletem o que o Bling sincronizou até agora."}</div>
+   {selectedProduct.sku&&stockAlertsBySku[selectedProduct.sku]&&<div className="note"><b>Recomendação do Estoque Inteligente — {stockAlertsBySku[selectedProduct.sku].title}</b><br/>{stockAlertsBySku[selectedProduct.sku].action}<br/><small className="rentab-diagnosis">Capital imobilizado estimado: {money(stockAlertsBySku[selectedProduct.sku].capital_tied_up)} · prioridade {stockAlertsBySku[selectedProduct.sku].priority} · ver detalhes e histórico em Gestão de Suprimentos → Estoque.</small></div>}
   </>})():<p>Nenhum registro no filtro selecionado.</p>}</div></section>
   </div>
  </>:view==="alertas"?<>

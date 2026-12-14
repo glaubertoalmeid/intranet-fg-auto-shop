@@ -19,6 +19,18 @@ test("mapProduct: lê largura/altura/profundidade de dentro de dimensoes, não s
  assert.equal(mapped.length,30);
 });
 
+test("mapProduct: unidade de venda ausente assume 'UN' (ajuste da revisão de pré-implantação Sprint 02, item 3)",()=>{
+ const mapped=mapProduct({id:1,codigo:"1",nome:"x"});
+ assert.equal(mapped.unit,"UN");
+});
+
+test("mapProduct: unidade de venda real do Bling (ex. 'CX', 'KG') é capturada sem alterar o cálculo de custo/estoque",()=>{
+ const mapped=mapProduct({id:1,codigo:"1",nome:"x",unidade:"CX",precoCusto:50,estoque:{saldoFisicoTotal:3}});
+ assert.equal(mapped.unit,"CX");
+ assert.equal(mapped.cost,50);
+ assert.equal(mapped.stock_physical,3);
+});
+
 test("mapProduct: unidadeMedida=1 (centímetros) não converte o valor",()=>{
  const mapped=mapProduct({id:1,codigo:"1",nome:"x",dimensoes:{largura:20,altura:10,profundidade:30,unidadeMedida:1}});
  assert.equal(mapped.width,20);assert.equal(mapped.height,10);assert.equal(mapped.length,30);

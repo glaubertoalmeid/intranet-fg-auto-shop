@@ -4,7 +4,7 @@ import {syncAllProducts,computeAlerts,classifyAbc} from "../../../lib/products";
 import {logAudit} from "../../../lib/audit";
 import {fetchAllRows,getSupabase} from "../../../lib/supabase";
 
-type Row={id:number;bling_product_id:string;sku:string;name:string;brand:string;category:string;supplier:string;cost:number;sale_price:number;stock_physical:number;min_stock:number;max_stock:number;location:string;status:string;last_sale_at:string;qty30:number;qty60:number;qty90:number;revenue90:number};
+type Row={id:number;bling_product_id:string;sku:string;name:string;brand:string;category:string;supplier:string;cost:number;sale_price:number;stock_physical:number;unit:string;format:string;min_stock:number;max_stock:number;location:string;status:string;last_sale_at:string;qty30:number;qty60:number;qty90:number;revenue90:number};
 const text=(v:unknown)=>String(v??"").trim();
 
 /** cmv_sales agora vive no Supabase (Etapa 2), não mais no D1 — busca as vendas dos últimos 90
@@ -37,7 +37,7 @@ export async function GET(request:Request){
   const salesByProduct=await salesAggregatesByProduct();
   const supabase=getSupabase();
   const baseRows=await fetchAllRows<Omit<Row,"qty30"|"qty60"|"qty90"|"revenue90">>((from_,to_)=>{
-   let query=supabase.from("products").select("id,bling_product_id,sku,name,brand,category,supplier,cost,sale_price,stock_physical,min_stock,max_stock,location,status,last_sale_at").order("name").range(from_,to_);
+   let query=supabase.from("products").select("id,bling_product_id,sku,name,brand,category,supplier,cost,sale_price,stock_physical,unit,format,min_stock,max_stock,location,status,last_sale_at").order("name").range(from_,to_);
    if(q)query=query.or(`name.ilike.%${q}%,sku.ilike.%${q}%,gtin.ilike.%${q}%`);
    if(brand)query=query.eq("brand",brand);
    if(category)query=query.eq("category",category);
@@ -51,12 +51,27 @@ export async function GET(request:Request){
 
   const brands=[...new Set(rows.map((r:Row)=>r.brand).filter(Boolean))].sort();
   const categories=[...new Set(rows.map((r:Row)=>r.category).filter(Boolean))].sort();
+  // Conciliação com o capital imobilizado (Estoque Inteligente, Sprint 02) — ajuste da revisão
+  // de pré-implantação, item 3: "demonstrar a conciliação... considerando kits, estoque
+  // negativo, custos ausentes". estoqueValorCusto (acima) soma TODOS os produtos sem filtro de
+  // status/kit/piso — estes três campos isolam exatamente o que cada um contribui, pra fechar a
+  // conta com /api/stock-intelligence (overview.capitalImobilizadoTotal). Válido só quando
+  // nenhum filtro de busca/marca/categoria está ativo (senão os dois lados comparam recortes
+  // diferentes do catálogo) — ver docs/FG-GESTAO-SUPRIMENTOS-SPRINT02.md pra um exemplo numérico.
+  const reconciliacaoKits=rows.filter((r:Row)=>r.format==="E").reduce((sum:number,r:Row)=>sum+r.stock_physical*r.cost,0);
+  const reconciliacaoInativos=rows.filter((r:Row)=>r.status!=="ativo").reduce((sum:number,r:Row)=>sum+r.stock_physical*r.cost,0);
+  const reconciliacaoEstoqueNegativo=rows.filter((r:Row)=>r.status==="ativo"&&r.format!=="E"&&r.stock_physical<0).reduce((sum:number,r:Row)=>sum+r.stock_physical*r.cost,0);
   const summary={
    total:rows.length,
    zerado:withAlerts.filter(r=>r.alerts.includes("zerado")).length,
    abaixoMinimo:withAlerts.filter(r=>r.alerts.includes("abaixo_minimo")).length,
    parado90:withAlerts.filter(r=>r.alerts.includes("parado_90")).length,
    estoqueValorCusto:rows.reduce((sum:number,r:Row)=>sum+r.stock_physical*r.cost,0),
+   reconciliacaoCapitalImobilizado:{
+    excluidoPorKit:Math.round(reconciliacaoKits*100)/100,
+    excluidoPorInativo:Math.round(reconciliacaoInativos*100)/100,
+    corrigidoPorEstoqueNegativo:Math.round(-reconciliacaoEstoqueNegativo*100)/100,
+   },
   };
 
   return NextResponse.json({products:filtered,filters:{brands,categories},summary});
