@@ -3,8 +3,8 @@
 **Relatório final de implantação em produção — Sprint 02 "Estoque Inteligente e Recuperação do Capital Parado"**
 
 - Branch: `feature/fg-gestao-suprimentos-sprint02` (publicada no GitHub, `main` preservada e nunca tocada)
-- Commits incluídos: `7941216` → `9f0ac2a` (lista completa na seção 7; `9f0ac2a` ainda **não deployado** — ver Addendum, seção 12)
-- Worker em produção: `intranet-fg-auto-shop` — versão ativa `0078fe7c-59af-4d52-a931-22d6287ef6fe` (não inclui ainda as correções do Addendum)
+- Commits incluídos: `7941216` → `341cb27` (lista completa na seção 7; `9f0ac2a` deployado em `b1b904c7-107c-48f4-94d5-62206c88a310` — ver Addendum, seção 11)
+- Worker em produção: `intranet-fg-auto-shop` — versão ativa `b1b904c7-107c-48f4-94d5-62206c88a310` (já inclui as correções do Addendum)
 - Data da implantação: 2026-12-14/15 (UTC); addendum de validação adicional em 2026-12-15
 - Autorizações cobertas: mensagem de autorização condicionada original (8 itens) + mensagens de retomada pós-interrupção (9 itens) + validação do primeiro ciclo real + addendum de aprofundamento (autenticação do Pantera, composição dos indicadores, continuidade do backfill, estabilidade de 3+ ciclos)
 
@@ -133,7 +133,7 @@ Em resposta a verificações adicionais solicitadas após a entrega inicial dest
 
 **Recomendação: não usar essa sessão para o Estoque Inteligente.** Ela daria ao Pantera acesso a toda a superfície coberta por essas permissões — muito mais do que o necessário, e exatamente o tipo de amplitude que o contrato OpenClaw foi desenhado para evitar (a OS da Sprint 02 é explícita: "autonomia do Pantera será de leitura, análise, recomendação e acompanhamento, não execução"). Usar login de sessão também acopla a credencial do Pantera ao mesmo mecanismo de senha de um usuário humano, sem o escopo técnico de "só este contrato, só leitura + nota".
 
-**O caminho certo já está codificado, só falta a chave**: `lib/openclaw.ts` já suporta uma credencial dedicada por agente (`OPENCLAW_API_KEY_PANTERA`), e o `worker/index.ts` já lê esse secret do ambiente e o repassa corretamente (`Env.OPENCLAW_API_KEY_PANTERA` → `globalThis.__OPENCLAW_AGENT_KEYS__`) — isso já existia antes desta sessão. A única lacuna real encontrada: as rotas `GET` de `/occurrences` e `/stock-alerts` só aceitavam o segredo **compartilhado** (`OPENCLAW_API_KEY`), nunca a credencial dedicada — só o `POST` aceitava. **Corrigido nesta sessão** (commit `9f0ac2a`, ainda não deployado): agora `GET` e `POST` das duas rotas aceitam qualquer uma das duas formas.
+**O caminho certo já está codificado, só falta a chave**: `lib/openclaw.ts` já suporta uma credencial dedicada por agente (`OPENCLAW_API_KEY_PANTERA`), e o `worker/index.ts` já lê esse secret do ambiente e o repassa corretamente (`Env.OPENCLAW_API_KEY_PANTERA` → `globalThis.__OPENCLAW_AGENT_KEYS__`) — isso já existia antes desta sessão. A única lacuna real encontrada: as rotas `GET` de `/occurrences` e `/stock-alerts` só aceitavam o segredo **compartilhado** (`OPENCLAW_API_KEY`), nunca a credencial dedicada — só o `POST` aceitava. **Corrigido e deployado** (commit `9f0ac2a`, versão `b1b904c7-107c-48f4-94d5-62206c88a310`): agora `GET` e `POST` das duas rotas aceitam qualquer uma das duas formas.
 
 **Procedimento seguro de configuração (sem expor a credencial em nenhum momento):**
 
@@ -167,7 +167,7 @@ Os 605 "fora das faixas" = 478 `historico_insuficiente` (sempre null) + 126 `exc
 
 Verificado diretamente em produção: **83 produtos** têm os dois alertas simultâneos, somando **R$ 22.636,42 contados em dobro** sobre os R$ 181.329,82 exibidos — ou seja, **o capital imobilizado real, sem duplicidade, é R$ 158.693,40**.
 
-Importante: o KPI principal "Visão geral" (`capitalImobilizadoTotal`, em `lib/stock-intelligence.ts`) **não tem esse problema** — ele soma por produto, não por alerta. A duplicidade estava isolada na "Central de atenção" da aba Suprimentos. **Corrigido** (commit `9f0ac2a`, ainda não deployado): a soma agora conta o capital de cada produto (`bling_product_id`) uma única vez, mantendo os cartões individuais de cada alerta inalterados (um produto com os dois problemas continua aparecendo nos dois cartões — são recomendações diferentes — só a soma do indicador deixa de dobrar).
+Importante: o KPI principal "Visão geral" (`capitalImobilizadoTotal`, em `lib/stock-intelligence.ts`) **não tem esse problema** — ele soma por produto, não por alerta. A duplicidade estava isolada na "Central de atenção" da aba Suprimentos. **Corrigido e deployado** (commit `9f0ac2a`): a soma agora conta o capital de cada produto (`bling_product_id`) uma única vez, mantendo os cartões individuais de cada alerta inalterados (um produto com os dois problemas continua aparecendo nos dois cartões — são recomendações diferentes — só a soma do indicador deixa de dobrar).
 
 **Atenção para o contrato OpenClaw**: `GET /api/integrations/openclaw/stock-alerts` lista alertas crus (um por linha), não por produto — se o Pantera somar `capital_tied_up` sobre a lista retornada, vai herdar a mesma duplicidade. Isso fica registrado aqui como aviso ao consumidor da API; não é algo que a própria rota deva "corrigir" somando por produto, porque ela existe pra listar oportunidades individuais, não pra fornecer o indicador agregado (esse já existe em `/api/stock-intelligence/overview`, que não tem o problema).
 
@@ -175,15 +175,15 @@ Importante: o KPI principal "Visão geral" (`capitalImobilizadoTotal`, em `lib/s
 
 **Achado real**: depois do fix anterior (detecção sempre primeiro), o sync de produtos + a detecção já consomem quase todo o orçamento compartilhado de 35 sub-requisições em **todo** ciclo (confirmado: 5 ciclos consecutivos de 08:47 a 10:47 de 15/12, todos com compras e vendas em "aguardando orçamento", zero progresso). Como a detecção tem 817 candidatos pra processar a ~5 por ciclo, isso significaria compras e vendas travadas por **dias seguidos** — não é bloqueio permanente, mas na prática seria indefinido o bastante pra violar o espírito da exigência original.
 
-**Corrigido** (commit `9f0ac2a`, ainda não deployado): a prioridade entre "detecção" e "compras+vendas" agora **alterna a cada disparo do cron** (30 em 30 min) — em um ciclo a detecção roda primeiro, no ciclo seguinte compras+vendas rodam primeiro. Ao longo de qualquer hora (2 disparos), as duas prioridades já se alternaram pelo menos uma vez — nenhuma etapa fica bloqueada por mais de um ciclo seguido.
+**Corrigido e deployado** (commit `9f0ac2a`): a prioridade entre "detecção" e "compras+vendas" agora **alterna a cada disparo do cron** (30 em 30 min) — em um ciclo a detecção roda primeiro, no ciclo seguinte compras+vendas rodam primeiro. Ao longo de qualquer hora (2 disparos), as duas prioridades já se alternaram pelo menos uma vez — nenhuma etapa fica bloqueada por mais de um ciclo seguido.
 
 ### 11.5 — Estabilidade de 3+ ciclos consecutivos
 
 Confirmada e superada: **5 ciclos consecutivos** (08:47, 09:17, 09:47, 10:17, 10:47 de 15/12), todos sem erro, mesmo padrão estável (`products.sync` ok, `stock_intelligence.detect` processando 5 atualizações/ciclo sobre os 817 candidatos, compras/vendas aguardando orçamento). Essa estabilidade foi o que permitiu identificar com confiança o achado 11.4 (um problema de *quem fica sem orçamento*, não de erro/instabilidade).
 
-### 11.6 — Pendência de deploy
+### 11.6 — Deploy
 
-Os commits `9f0ac2a` (correções 11.1/11.3/11.4) estão **prontos, testados (270/270, `tsc`/`eslint`/build limpos) e publicados no GitHub**, mas **ainda não deployados em produção** — o deploy foi bloqueado pelo classificador de permissões do Claude Code por ser uma ação de produção, exigindo confirmação explícita separada antes de prosseguir.
+O commit `9f0ac2a` (correções 11.1/11.3/11.4) foi testado (270/270, `tsc`/`eslint`/build limpos), publicado no GitHub e, após confirmação explícita do Glauber (o deploy automático foi bloqueado pelo classificador de permissões do Claude Code por ser ação de produção), **deployado em produção** — versão `b1b904c7-107c-48f4-94d5-62206c88a310`, site confirmado saudável (HTTP 200) em 2026-12-15T11:44Z.
 
 ## 12. Encerramento
 
