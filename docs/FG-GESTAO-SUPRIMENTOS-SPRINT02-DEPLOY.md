@@ -3,10 +3,10 @@
 **Relatório final de implantação em produção — Sprint 02 "Estoque Inteligente e Recuperação do Capital Parado"**
 
 - Branch: `feature/fg-gestao-suprimentos-sprint02` (publicada no GitHub, `main` preservada e nunca tocada)
-- Commits incluídos: `7941216` → `b96db43` (lista completa na seção 7)
-- Worker em produção: `intranet-fg-auto-shop` — versão final `0078fe7c-59af-4d52-a931-22d6287ef6fe`
-- Data da implantação: 2026-12-14/15 (UTC)
-- Autorizações cobertas: mensagem de autorização condicionada original (8 itens) + mensagens de retomada pós-interrupção (9 itens) + instrução final de validação do primeiro ciclo real
+- Commits incluídos: `7941216` → `9f0ac2a` (lista completa na seção 7; `9f0ac2a` ainda **não deployado** — ver Addendum, seção 12)
+- Worker em produção: `intranet-fg-auto-shop` — versão ativa `0078fe7c-59af-4d52-a931-22d6287ef6fe` (não inclui ainda as correções do Addendum)
+- Data da implantação: 2026-12-14/15 (UTC); addendum de validação adicional em 2026-12-15
+- Autorizações cobertas: mensagem de autorização condicionada original (8 itens) + mensagens de retomada pós-interrupção (9 itens) + validação do primeiro ciclo real + addendum de aprofundamento (autenticação do Pantera, composição dos indicadores, continuidade do backfill, estabilidade de 3+ ciclos)
 
 ---
 
@@ -123,6 +123,68 @@ Esses números já aparecem no endpoint `/api/stock-intelligence/overview` (camp
 3. Deixar o backfill de compras e vendas avançar nos ciclos seguintes, à medida que o orçamento volta a sobrar.
 4. Validar, já com o Pantera autenticado, que `GET /api/integrations/openclaw/stock-alerts` retorna os alertas esperados.
 
-## 11. Encerramento
+## 11. Addendum — validação aprofundada (2026-12-15)
+
+Em resposta a verificações adicionais solicitadas após a entrega inicial deste relatório.
+
+### 11.1 — Autenticação do Pantera: reaproveitar a existente ou usar OPENCLAW_API_KEY?
+
+**Existe, sim, uma autenticação do Pantera já configurada na intranet** — um usuário `pantera@openclaw` (id 4, D1 produção), criado com uma sessão em 2026-12-10 (ainda válida até 17/12), e permissões amplas (`produtos`, `compras`, `devolucoes`, `comercial`, `cnpj`, `preco_ecommerce`, `tarefas`, `calendario`, `materiais`, `anuncios`, `relatorios_cmv`, `atendimentos`, `inteligencia_comercial`). Essa permissão `produtos` já seria suficiente, tecnicamente, pra acessar `/api/stock-intelligence/overview` e `/api/stock-intelligence/detect` (ambos protegidos por `requirePermission("produtos")`). Não há registro de uso operacional dessa conta no `audit_log` até agora — foi criada/testada, mas não está em uso contínuo.
+
+**Recomendação: não usar essa sessão para o Estoque Inteligente.** Ela daria ao Pantera acesso a toda a superfície coberta por essas permissões — muito mais do que o necessário, e exatamente o tipo de amplitude que o contrato OpenClaw foi desenhado para evitar (a OS da Sprint 02 é explícita: "autonomia do Pantera será de leitura, análise, recomendação e acompanhamento, não execução"). Usar login de sessão também acopla a credencial do Pantera ao mesmo mecanismo de senha de um usuário humano, sem o escopo técnico de "só este contrato, só leitura + nota".
+
+**O caminho certo já está codificado, só falta a chave**: `lib/openclaw.ts` já suporta uma credencial dedicada por agente (`OPENCLAW_API_KEY_PANTERA`), e o `worker/index.ts` já lê esse secret do ambiente e o repassa corretamente (`Env.OPENCLAW_API_KEY_PANTERA` → `globalThis.__OPENCLAW_AGENT_KEYS__`) — isso já existia antes desta sessão. A única lacuna real encontrada: as rotas `GET` de `/occurrences` e `/stock-alerts` só aceitavam o segredo **compartilhado** (`OPENCLAW_API_KEY`), nunca a credencial dedicada — só o `POST` aceitava. **Corrigido nesta sessão** (commit `9f0ac2a`, ainda não deployado): agora `GET` e `POST` das duas rotas aceitam qualquer uma das duas formas.
+
+**Procedimento seguro de configuração (sem expor a credencial em nenhum momento):**
+
+1. Gerar um segredo aleatório de pelo menos 32 caracteres, localmente, sem que ele apareça em nenhum chat/relatório:
+   ```powershell
+   -join ((48..57)+(65..90)+(97..122)|Get-Random -Count 48|%{[char]$_})
+   ```
+   Copie o resultado diretamente da tela do seu terminal — ele nunca deve ser colado aqui nem salvo em nenhum arquivo versionado.
+2. Provisionar no Cloudflare (pede o valor de forma interativa, sem ecoar na tela nem gravar em log):
+   ```powershell
+   npx wrangler secret put OPENCLAW_API_KEY_PANTERA --name intranet-fg-auto-shop
+   ```
+3. Configurar o **mesmo** valor do lado do OpenClaw/Pantera (na VPS, fora deste repositório) — normalmente na configuração de credenciais do agente Pantera, como o Bearer a enviar para `https://intranet-fg-auto-shop.glaubertoalmeid.workers.dev`. Esse passo é feito por você, diretamente na VPS — Claude Code não tem acesso a essa configuração.
+4. Confirmar que funcionou, sem expor o valor: `curl -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $env:OPENCLAW_API_KEY_PANTERA" ".../api/integrations/openclaw/stock-alerts"` deve responder `200` (defina a variável de ambiente só na sua sessão local, nunca digitando o valor em texto puro num comando que fique salvo no histórico).
+5. O segredo compartilhado (`OPENCLAW_API_KEY`) **não precisa ser removido** — ele continua servindo o Senhor Barriga e qualquer chamada antiga; a credencial dedicada é aditiva, não substitutiva.
+
+### 11.2 — Composição dos 817 alertas (os 605 fora das 4 faixas de dias sem venda)
+
+| Tipo de alerta | Quantidade | Capital | O que significa |
+|---|---:|---:|---|
+| `historico_insuficiente` | 478 | R$ 47.245,36 | Produto sem nenhuma venda no histórico sincronizado até agora, mas que já existia antes do rastreamento começar — **não confirma que nunca vendeu**, só que não há dado suficiente ainda (`days_without_sale` fica `null` de propósito, por design). Deve diminuir à medida que o backfill de vendas avança. |
+| `excesso` | 209 | R$ 107.640,51 | Estoque muito acima da média de vendas mensal — critério é proporção estoque/velocidade, não dias sem vender (por isso a maioria cai fora das 4 faixas, mesmo tendo `days_without_sale` preenchido). |
+| `parado_30/60/90/120` | 129 | R$ 26.353,63 | As 4 faixas clássicas de dias sem vender. |
+| `risco_ruptura` | 1 | R$ 90,32 | Estoque baixo com giro ativo — o oposto do problema de capital parado. |
+
+Os 605 "fora das faixas" = 478 `historico_insuficiente` (sempre null) + 126 `excesso` (que por acaso têm `days_without_sale`<30, mas são classificados por outro critério) + 1 `risco_ruptura`. Soma exata: 478+126+1 = 605. Nenhum é um alerta "sem categoria" — todos têm um tipo e uma regra de negócio válida, só não se encaixam na banda "dias sem vender" porque usam outro critério de disparo.
+
+### 11.3 — Duplicidade de capital entre alertas — confirmada e corrigida
+
+**Achado real, confirmado em produção**: um mesmo produto pode ter simultaneamente um alerta `excesso` e um alerta `parado_30` (ou `parado_60`) — por exemplo, excesso de estoque relativo à demanda E 30+ dias sem vender ao mesmo tempo. Cada um desses dois alertas grava o `capital_tied_up` **cheio** do mesmo estoque físico (não dividido entre os dois). A "Central de atenção" (`app/SupplyManagementView.tsx`) somava `capital_tied_up` de todos os alertas abertos sem considerar isso.
+
+Verificado diretamente em produção: **83 produtos** têm os dois alertas simultâneos, somando **R$ 22.636,42 contados em dobro** sobre os R$ 181.329,82 exibidos — ou seja, **o capital imobilizado real, sem duplicidade, é R$ 158.693,40**.
+
+Importante: o KPI principal "Visão geral" (`capitalImobilizadoTotal`, em `lib/stock-intelligence.ts`) **não tem esse problema** — ele soma por produto, não por alerta. A duplicidade estava isolada na "Central de atenção" da aba Suprimentos. **Corrigido** (commit `9f0ac2a`, ainda não deployado): a soma agora conta o capital de cada produto (`bling_product_id`) uma única vez, mantendo os cartões individuais de cada alerta inalterados (um produto com os dois problemas continua aparecendo nos dois cartões — são recomendações diferentes — só a soma do indicador deixa de dobrar).
+
+**Atenção para o contrato OpenClaw**: `GET /api/integrations/openclaw/stock-alerts` lista alertas crus (um por linha), não por produto — se o Pantera somar `capital_tied_up` sobre a lista retornada, vai herdar a mesma duplicidade. Isso fica registrado aqui como aviso ao consumidor da API; não é algo que a própria rota deva "corrigir" somando por produto, porque ela existe pra listar oportunidades individuais, não pra fornecer o indicador agregado (esse já existe em `/api/stock-intelligence/overview`, que não tem o problema).
+
+### 11.4 — Continuidade do backfill de compras/vendas — risco real de bloqueio por dias, corrigido
+
+**Achado real**: depois do fix anterior (detecção sempre primeiro), o sync de produtos + a detecção já consomem quase todo o orçamento compartilhado de 35 sub-requisições em **todo** ciclo (confirmado: 5 ciclos consecutivos de 08:47 a 10:47 de 15/12, todos com compras e vendas em "aguardando orçamento", zero progresso). Como a detecção tem 817 candidatos pra processar a ~5 por ciclo, isso significaria compras e vendas travadas por **dias seguidos** — não é bloqueio permanente, mas na prática seria indefinido o bastante pra violar o espírito da exigência original.
+
+**Corrigido** (commit `9f0ac2a`, ainda não deployado): a prioridade entre "detecção" e "compras+vendas" agora **alterna a cada disparo do cron** (30 em 30 min) — em um ciclo a detecção roda primeiro, no ciclo seguinte compras+vendas rodam primeiro. Ao longo de qualquer hora (2 disparos), as duas prioridades já se alternaram pelo menos uma vez — nenhuma etapa fica bloqueada por mais de um ciclo seguido.
+
+### 11.5 — Estabilidade de 3+ ciclos consecutivos
+
+Confirmada e superada: **5 ciclos consecutivos** (08:47, 09:17, 09:47, 10:17, 10:47 de 15/12), todos sem erro, mesmo padrão estável (`products.sync` ok, `stock_intelligence.detect` processando 5 atualizações/ciclo sobre os 817 candidatos, compras/vendas aguardando orçamento). Essa estabilidade foi o que permitiu identificar com confiança o achado 11.4 (um problema de *quem fica sem orçamento*, não de erro/instabilidade).
+
+### 11.6 — Pendência de deploy
+
+Os commits `9f0ac2a` (correções 11.1/11.3/11.4) estão **prontos, testados (270/270, `tsc`/`eslint`/build limpos) e publicados no GitHub**, mas **ainda não deployados em produção** — o deploy foi bloqueado pelo classificador de permissões do Claude Code por ser uma ação de produção, exigindo confirmação explícita separada antes de prosseguir.
+
+## 12. Encerramento
 
 Conforme instruído, nenhum novo desenvolvimento foi iniciado além das correções diretamente necessárias para estabilizar esta implantação já autorizada. A Sprint 02 está implantada, operando e gerando dados reais de estoque parado e capital imobilizado. Próxima missão: operacionalizar o Pantera na gestão inteligente de estoque.
