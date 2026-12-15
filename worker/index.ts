@@ -166,6 +166,24 @@ async function runScheduledSync(cron: string) {
       } catch (error) {
         await logAudit({ user: "Automático (cron)", action: "products.sync_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
       }
+      // Detecção de alertas de estoque (Sprint 02, item 5) — ANTES de compras/vendas de
+      // propósito (achado real do primeiro ciclo em produção: na ordem antiga — produtos,
+      // compras, vendas, detecção — as duas etapas de backfill (compras/vendas), que são
+      // desenhadas pra tolerar truncamento indefinidamente e retomar no próximo tick sem
+      // perder nada, sempre esgotavam o cofre ANTES da detecção rodar — a detecção, que é
+      // barata e limitada (3 leituras fixas + um teto de escritas pequeno) e cujo resultado é
+      // o indicador "central de atenção" que a Gestão de Suprimentos mostra hoje, nunca tinha
+      // orçamento sobrando pra executar sequer uma vez. Compras/vendas continuam truncando
+      // sem problema — é exatamente o design delas; a detecção, não. Só lê products/cmv_sales
+      // (já sincronizados acima e pelo sync de vendas de 15 em 15 min, independente deste
+      // cron) e escreve em action_plan — nunca depende de purchase_history/sales_backfill já
+      // terem rodado.
+      try {
+        const result = await runStockDetection("Automático (cron)", budget);
+        await logAudit({ user: "Automático (cron)", action: "stock_intelligence.detect", detail: `${result.created} nova(s) · ${result.updated} atualizada(s) · ${result.reopened} reaberta(s) · ${result.resolved} resolvida(s) automaticamente · ${result.candidates} candidato(s) no total${result.truncated ? " · truncado neste ciclo (sobra pro próximo)" : ""}${result.errors ? ` · ${result.errors} erro(s) de escrita` : ""}` });
+      } catch (error) {
+        await logAudit({ user: "Automático (cron)", action: "stock_intelligence.detect_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
+      }
       try {
         const result = await syncPurchaseHistory(budget);
         const bf = result.backfill;
@@ -181,7 +199,8 @@ async function runScheduledSync(cron: string) {
       // Recuperação histórica incremental de VENDAS (NOVA — Sprint 02, item 4: "a recuperação
       // histórica de vendas deve ocorrer automaticamente, de maneira incremental, sem depender
       // de consultas manuais do gestor"). Mesmo cofre compartilhado acima — de carona no mesmo
-      // cron, igual às outras três etapas.
+      // cron. Por último de propósito (ver nota acima): tolera truncamento indefinidamente,
+      // sem prejuízo.
       try {
         const result = await syncSalesBackfill(budget);
         const detail = result.complete
@@ -192,14 +211,6 @@ async function runScheduledSync(cron: string) {
         await logAudit({ user: "Automático (cron)", action: "products.sales_backfill", detail });
       } catch (error) {
         await logAudit({ user: "Automático (cron)", action: "products.sales_backfill_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
-      }
-      // Detecção de alertas de estoque (Sprint 02, item 5) — lê products/cmv_sales (já
-      // sincronizados acima) e escreve em action_plan; mesmo cofre compartilhado acima.
-      try {
-        const result = await runStockDetection("Automático (cron)", budget);
-        await logAudit({ user: "Automático (cron)", action: "stock_intelligence.detect", detail: `${result.created} nova(s) · ${result.updated} atualizada(s) · ${result.reopened} reaberta(s) · ${result.resolved} resolvida(s) automaticamente · ${result.candidates} candidato(s) no total${result.truncated ? " · truncado neste ciclo (sobra pro próximo)" : ""}${result.errors ? ` · ${result.errors} erro(s) de escrita` : ""}` });
-      } catch (error) {
-        await logAudit({ user: "Automático (cron)", action: "stock_intelligence.detect_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
       }
     }
   } catch (error) {
