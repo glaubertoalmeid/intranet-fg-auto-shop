@@ -92,8 +92,8 @@ Esses números já aparecem no endpoint `/api/stock-intelligence/overview` (camp
 ## 8. Pantera — status do endpoint
 
 - `GET /api/integrations/openclaw/stock-alerts` está no ar e **corretamente fecha o acesso por padrão** (fail-closed): sem header de autenticação → HTTP 401; com um Bearer token inválido → HTTP 401.
-- `wrangler secret list` confirma que **nenhuma credencial `OPENCLAW_API_KEY` (ou variante por agente) foi provisionada em produção** até o momento.
-- **Pré-condição pendente para operacionalizar o Pantera**: provisionar o secret `OPENCLAW_API_KEY` (ou o nome específico que o Pantera espera) no Worker de produção. Esse provisionamento não foi feito unilateralmente nesta implantação — decisão/execução cabe ao Glauber, consistente com a restrição já estabelecida de não autoprovisionar credenciais.
+- **Atualizado em 2026-12-15 (pós-addendum, seção 11.6)**: Glauber provisionou a credencial dedicada `OPENCLAW_API_KEY_PANTERA` em produção, gerada com um gerador criptograficamente seguro (`RandomNumberGenerator`), de forma interativa no próprio terminal dele — o valor nunca passou por nenhuma ferramenta ou log do Claude Code. Autenticação confirmada funcionando: `GET /api/integrations/openclaw/stock-alerts` com essa credencial → **HTTP 200**. Conta `pantera@openclaw` (D1, id 4) e os demais 8 secrets do Worker confirmados intactos, sem nenhuma alteração.
+- Pré-condição que bloqueava a operação do Pantera **está resolvida**.
 
 ## 9. Matriz de conformidade
 
@@ -111,17 +111,17 @@ Esses números já aparecem no endpoint `/api/stock-intelligence/overview` (camp
 | 10 | Acompanhar o primeiro ciclo real das sincronizações | ✅ acompanhado; 2 bugs e 1 desequilíbrio de prioridade encontrados e corrigidos dentro desta mesma implantação |
 | 11 | Verificar consumo real de sub-requisições e progressão de cursores | ✅ estouro real identificado e corrigido; progressão de cursores confirmada (vendas avançando ~1 dia/ciclo; compras aguardando o backlog da detecção esvaziar) |
 | 12 | Validar indicadores de estoque/capital com dados reais | ✅ 817 alertas, R$ 181.329,82 de capital imobilizado, breakdown por prioridade e por dias sem venda |
-| 13 | Confirmar autenticação/disponibilidade do endpoint do Pantera | ✅ disponível e fecha corretamente; ⚠️ credencial ainda não provisionada (pré-condição pendente, não corrigida unilateralmente) |
+| 13 | Confirmar autenticação/disponibilidade do endpoint do Pantera | ✅ disponível, fecha corretamente, e a credencial dedicada foi provisionada e validada (HTTP 200) — ver seção 11.6 |
 | 14 | Não contar vendas duplicadas na recuperação do capital | ✅ dedup explícito, documentado na seção 5 do código e na resposta anterior desta sessão |
 | 15 | Nunca alterar preços/custos/estoques/anúncios/documentos fiscais externos | ✅ nenhuma ação desse tipo foi executada |
 | 16 | Em caso de falha, preservar dados e priorizar rollback do Worker | ✅ nenhuma falha exigiu rollback; capacidade de rollback seguro confirmada (migração aditiva) |
 
 ## 10. Condições necessárias para iniciar a operação do Pantera
 
-1. **Provisionar o secret `OPENCLAW_API_KEY`** (ou o nome específico esperado pelo agente) no Worker de produção — decisão e execução do Glauber.
-2. Deixar o backlog inicial da detecção de estoque (817 candidatos) se estabilizar — alguns dias de ciclos de 30 em 30 minutos, sem ação necessária.
-3. Deixar o backfill de compras e vendas avançar nos ciclos seguintes, à medida que o orçamento volta a sobrar.
-4. Validar, já com o Pantera autenticado, que `GET /api/integrations/openclaw/stock-alerts` retorna os alertas esperados.
+1. ~~Provisionar o secret `OPENCLAW_API_KEY_PANTERA` no Worker de produção~~ — **feito e validado em 2026-12-15** (ver seção 11.6): credencial dedicada provisionada por Glauber, autenticação confirmada (HTTP 200).
+2. Deixar o backlog inicial da detecção de estoque (817 candidatos) se estabilizar — a alternância de prioridade do cron (seção 11.4) já garante progresso contínuo em todas as frentes, sem ação necessária.
+3. Deixar o backfill de compras e vendas avançar nos ciclos seguintes — já confirmado em andamento (seção 11.4).
+4. Validar, já com o Pantera autenticado, que `GET /api/integrations/openclaw/stock-alerts` retorna os alertas esperados — autenticação confirmada; validação funcional do consumo pelo próprio Pantera fica a cargo da operação dele na VPS.
 
 ## 11. Addendum — validação aprofundada (2026-12-15)
 
@@ -181,7 +181,18 @@ Importante: o KPI principal "Visão geral" (`capitalImobilizadoTotal`, em `lib/s
 
 Confirmada e superada: **5 ciclos consecutivos** (08:47, 09:17, 09:47, 10:17, 10:47 de 15/12), todos sem erro, mesmo padrão estável (`products.sync` ok, `stock_intelligence.detect` processando 5 atualizações/ciclo sobre os 817 candidatos, compras/vendas aguardando orçamento). Essa estabilidade foi o que permitiu identificar com confiança o achado 11.4 (um problema de *quem fica sem orçamento*, não de erro/instabilidade).
 
-### 11.6 — Deploy
+### 11.6 — Credencial dedicada do Pantera, provisionada e validada
+
+Glauber autorizou e conduziu pessoalmente a configuração de `OPENCLAW_API_KEY_PANTERA` em produção, seguindo o procedimento seguro da seção 11.1: gerou o valor com `RandomNumberGenerator` (CSPRNG, não o `Get-Random` comum) no próprio terminal, aplicou via `wrangler secret put` e copiou o mesmo valor para configurar o lado do OpenClaw/Pantera na VPS — tudo sem que o valor passasse por qualquer ferramenta, log ou arquivo do Claude Code.
+
+Validado depois da configuração:
+- `GET /api/integrations/openclaw/stock-alerts` com a credencial dedicada → **HTTP 200** (confirmado pelo próprio Glauber, a partir do mesmo terminal onde gerou a chave).
+- `wrangler secret list` (só nomes, nunca valores): `OPENCLAW_API_KEY_PANTERA` agora existe; os outros 8 secrets do Worker (`AI_ENCRYPTION_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL`, `WATIDY_*`) continuam exatamente como antes.
+- Conta `pantera@openclaw` (D1, id 4, role `user`, ativa) confirmada intacta, sem nenhuma alteração de permissões.
+
+Com isso, a pré-condição pendente da seção 10 está resolvida — o Pantera já pode autenticar de verdade no endpoint de estoque inteligente.
+
+### 11.7 — Deploy
 
 O commit `9f0ac2a` (correções 11.1/11.3/11.4) foi testado (270/270, `tsc`/`eslint`/build limpos), publicado no GitHub e, após confirmação explícita do Glauber (o deploy automático foi bloqueado pelo classificador de permissões do Claude Code por ser ação de produção), **deployado em produção** — versão `b1b904c7-107c-48f4-94d5-62206c88a310`, site confirmado saudável (HTTP 200) em 2026-12-15T11:44Z.
 
