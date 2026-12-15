@@ -24,5 +24,15 @@ export class SubrequestBudget{
 
 /** Teto total compartilhado entre as quatro etapas do cron de produtos (ver worker/index.ts).
  *  Abaixo do limite de 50 do Worker com margem de segurança — nunca um valor "otimizado" pra
- *  chegar exatamente em 50. */
-export const PRODUCTS_CRON_SHARED_BUDGET_CAP=45;
+ *  chegar exatamente em 50.
+ *
+ *  Reduzido de 45 pra 35 depois do primeiro ciclo real em produção (22:17-23:17 de
+ *  14/12/2026): mesmo com cada chamada de rede passando por budget.use(), o Worker ainda
+ *  estourou o teto REAL de 50 (exceção "Too many subrequests by single Worker invocation" do
+ *  próprio runtime da Cloudflare, não deste orçamento) em 3 execuções seguidas. Causa raiz: a
+ *  renovação automática do token do Bling (getBlingAccessToken em lib/bling.ts, quando o token
+ *  está a <60s de expirar) faz 1 fetch() A MAIS, por fora de qualquer budget.use() — nesse
+ *  momento, 1 chamada "contabilizada" custa 2 sub-requisições reais. Com margem de 15 (45→35)
+ *  em vez de 5, uma renovação de token no meio do cron não estoura mais o teto real, mesmo sem
+ *  contabilizá-la explicitamente. */
+export const PRODUCTS_CRON_SHARED_BUDGET_CAP=35;

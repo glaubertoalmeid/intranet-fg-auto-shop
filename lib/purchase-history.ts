@@ -108,7 +108,7 @@ async function importNfeBatch(notes:AnyRecord[],budget:SubrequestBudget):Promise
   const supplierName=text(record(detail.contato).nome);
   const nfeId=text(n.id),nfeNumero=text(n.numero||detail.numero),nfeDate=text(n.dataEmissao||detail.dataEmissao).slice(0,10);
   if(!nfeDate)continue;
-  const rows:PurchaseHistoryRow[]=list(detail.itens).map(record)
+  const rawRows:PurchaseHistoryRow[]=list(detail.itens).map(record)
    .map(item=>({
     bling_product_id:text(record(item.produto).id),
     sku:text(item.codigo),
@@ -119,6 +119,21 @@ async function importNfeBatch(notes:AnyRecord[],budget:SubrequestBudget):Promise
     quantity:num(item.quantidade)||1,
    }))
    .filter(r=>r.sku&&r.unit_cost>0&&r.quantity>0);
+  // Funde linhas da MESMA nota com o mesmo SKU (bug real em produção: uma NF-e pode trazer o
+  // mesmo produto em duas linhas — ex. lote parcial — e o upsert abaixo é por (nfe_id,sku); um
+  // único INSERT com duas linhas colidindo no mesmo alvo de ON CONFLICT falha com "ON CONFLICT
+  // DO UPDATE command cannot affect row a second time", travando o backfill inteiro nessa nota
+  // pra sempre, a cada execução). Custo unitário fundido por média ponderada pela quantidade —
+  // é o custo de aquisição economicamente correto quando a mesma nota tem mais de uma linha.
+  const merged=new Map<string,PurchaseHistoryRow>();
+  for(const r of rawRows){
+   const existing=merged.get(r.sku);
+   if(!existing){merged.set(r.sku,r);continue}
+   const quantity=existing.quantity+r.quantity;
+   const unit_cost=(existing.unit_cost*existing.quantity+r.unit_cost*r.quantity)/quantity;
+   merged.set(r.sku,{...existing,quantity,unit_cost});
+  }
+  const rows=[...merged.values()];
   if(!rows.length)continue;
   const {error}=await supabase.from("purchase_history").upsert(rows,{onConflict:"nfe_id,sku"});
   if(error)throw new Error(error.message);
