@@ -166,51 +166,59 @@ async function runScheduledSync(cron: string) {
       } catch (error) {
         await logAudit({ user: "Automático (cron)", action: "products.sync_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
       }
-      // Detecção de alertas de estoque (Sprint 02, item 5) — ANTES de compras/vendas de
-      // propósito (achado real do primeiro ciclo em produção: na ordem antiga — produtos,
-      // compras, vendas, detecção — as duas etapas de backfill (compras/vendas), que são
-      // desenhadas pra tolerar truncamento indefinidamente e retomar no próximo tick sem
-      // perder nada, sempre esgotavam o cofre ANTES da detecção rodar — a detecção, que é
-      // barata e limitada (3 leituras fixas + um teto de escritas pequeno) e cujo resultado é
-      // o indicador "central de atenção" que a Gestão de Suprimentos mostra hoje, nunca tinha
-      // orçamento sobrando pra executar sequer uma vez. Compras/vendas continuam truncando
-      // sem problema — é exatamente o design delas; a detecção, não. Só lê products/cmv_sales
-      // (já sincronizados acima e pelo sync de vendas de 15 em 15 min, independente deste
-      // cron) e escreve em action_plan — nunca depende de purchase_history/sales_backfill já
-      // terem rodado.
-      try {
-        const result = await runStockDetection("Automático (cron)", budget);
-        await logAudit({ user: "Automático (cron)", action: "stock_intelligence.detect", detail: `${result.created} nova(s) · ${result.updated} atualizada(s) · ${result.reopened} reaberta(s) · ${result.resolved} resolvida(s) automaticamente · ${result.candidates} candidato(s) no total${result.truncated ? " · truncado neste ciclo (sobra pro próximo)" : ""}${result.errors ? ` · ${result.errors} erro(s) de escrita` : ""}` });
-      } catch (error) {
-        await logAudit({ user: "Automático (cron)", action: "stock_intelligence.detect_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
-      }
-      try {
-        const result = await syncPurchaseHistory(budget);
-        const bf = result.backfill;
-        const bfDetail = bf.complete
-          ? "histórico retroativo completo (ou piso de busca alcançado)"
-          : bf.windowFrom
-          ? `retroativo ${bf.windowFrom}..${bf.windowTo}: ${bf.imported} linha(s)${bf.truncated ? " · truncado, retenta a mesma janela" : ""}`
-          : "retroativo aguardando (ver purchase_backfill_complete)";
-        await logAudit({ user: "Automático (cron)", action: "products.purchase_history_sync", detail: `${result.imported} linha(s) de compra (recente) · ${result.notesChecked} NF-e(s) verificada(s)${result.truncated ? " · truncado neste ciclo" : ""} · ${bfDetail}` });
-      } catch (error) {
-        await logAudit({ user: "Automático (cron)", action: "products.purchase_history_sync_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
-      }
-      // Recuperação histórica incremental de VENDAS (NOVA — Sprint 02, item 4: "a recuperação
-      // histórica de vendas deve ocorrer automaticamente, de maneira incremental, sem depender
-      // de consultas manuais do gestor"). Mesmo cofre compartilhado acima — de carona no mesmo
-      // cron. Por último de propósito (ver nota acima): tolera truncamento indefinidamente,
-      // sem prejuízo.
-      try {
-        const result = await syncSalesBackfill(budget);
-        const detail = result.complete
-          ? "histórico de vendas completo (ou piso de busca alcançado)"
-          : result.windowFrom
-          ? `vendas ${result.windowFrom}..${result.windowTo}: ${result.imported} item(ns) de ${result.salesChecked} venda(s)${result.truncated ? " · truncado, retenta a mesma janela" : ""}`
-          : "aguardando orçamento (ver sales_backfill_complete)";
-        await logAudit({ user: "Automático (cron)", action: "products.sales_backfill", detail });
-      } catch (error) {
-        await logAudit({ user: "Automático (cron)", action: "products.sales_backfill_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
+      // Detecção de alertas de estoque (Sprint 02, item 5) — barata (3 leituras fixas + um teto
+      // de escritas pequeno), mas compras/vendas são desenhadas pra tolerar truncamento
+      // indefinidamente. Rodar sempre na MESMA ordem (achado da validação pós-deploy: produtos
+      // sozinho já consome boa parte do cofre de 35, sobrando pouco — e, nessa ordem fixa,
+      // quem roda primeiro sempre ganha o pouco que sobra, deixando a(s) etapa(s) seguinte(s)
+      // sem orçamento ciclo após ciclo, por dias). Pra nenhuma etapa ficar bloqueada
+      // indefinidamente, a prioridade entre "detecção" e "compras+vendas" ALTERNA a cada
+      // disparo do cron (a cada 30 min) — em um ciclo a detecção roda primeiro (com o que sobrou
+      // de produtos), no próximo é compras+vendas que rodam primeiro; ao longo de qualquer hora,
+      // as duas prioridades já se alternaram pelo menos uma vez.
+      const detectionFirst = Math.floor(Date.now() / (30 * 60 * 1000)) % 2 === 0;
+      const runDetection = async () => {
+        try {
+          const result = await runStockDetection("Automático (cron)", budget);
+          await logAudit({ user: "Automático (cron)", action: "stock_intelligence.detect", detail: `${result.created} nova(s) · ${result.updated} atualizada(s) · ${result.reopened} reaberta(s) · ${result.resolved} resolvida(s) automaticamente · ${result.candidates} candidato(s) no total${result.truncated ? " · truncado neste ciclo (sobra pro próximo)" : ""}${result.errors ? ` · ${result.errors} erro(s) de escrita` : ""}` });
+        } catch (error) {
+          await logAudit({ user: "Automático (cron)", action: "stock_intelligence.detect_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
+        }
+      };
+      const runPurchaseAndSales = async () => {
+        try {
+          const result = await syncPurchaseHistory(budget);
+          const bf = result.backfill;
+          const bfDetail = bf.complete
+            ? "histórico retroativo completo (ou piso de busca alcançado)"
+            : bf.windowFrom
+            ? `retroativo ${bf.windowFrom}..${bf.windowTo}: ${bf.imported} linha(s)${bf.truncated ? " · truncado, retenta a mesma janela" : ""}`
+            : "retroativo aguardando (ver purchase_backfill_complete)";
+          await logAudit({ user: "Automático (cron)", action: "products.purchase_history_sync", detail: `${result.imported} linha(s) de compra (recente) · ${result.notesChecked} NF-e(s) verificada(s)${result.truncated ? " · truncado neste ciclo" : ""} · ${bfDetail}` });
+        } catch (error) {
+          await logAudit({ user: "Automático (cron)", action: "products.purchase_history_sync_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
+        }
+        // Recuperação histórica incremental de VENDAS (Sprint 02, item 4: "a recuperação
+        // histórica de vendas deve ocorrer automaticamente, de maneira incremental, sem
+        // depender de consultas manuais do gestor"). Mesmo cofre compartilhado acima.
+        try {
+          const result = await syncSalesBackfill(budget);
+          const detail = result.complete
+            ? "histórico de vendas completo (ou piso de busca alcançado)"
+            : result.windowFrom
+            ? `vendas ${result.windowFrom}..${result.windowTo}: ${result.imported} item(ns) de ${result.salesChecked} venda(s)${result.truncated ? " · truncado, retenta a mesma janela" : ""}`
+            : "aguardando orçamento (ver sales_backfill_complete)";
+          await logAudit({ user: "Automático (cron)", action: "products.sales_backfill", detail });
+        } catch (error) {
+          await logAudit({ user: "Automático (cron)", action: "products.sales_backfill_error", detail: error instanceof Error ? error.message : "erro desconhecido" });
+        }
+      };
+      if (detectionFirst) {
+        await runDetection();
+        await runPurchaseAndSales();
+      } else {
+        await runPurchaseAndSales();
+        await runDetection();
       }
     }
   } catch (error) {

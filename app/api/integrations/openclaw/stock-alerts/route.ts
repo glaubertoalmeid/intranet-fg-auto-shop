@@ -1,5 +1,5 @@
 import {NextResponse} from "next/server";
-import {verifyOpenClawRequest,isAllowedOpenClawAgent,identifyOpenClawAgent,isDuplicateOpenClawNote} from "../../../../../lib/openclaw";
+import {isAllowedOpenClawAgent,identifyOpenClawAgent,isDuplicateOpenClawNote} from "../../../../../lib/openclaw";
 import {logAudit} from "../../../../../lib/audit";
 import {getSupabase} from "../../../../../lib/supabase";
 
@@ -23,7 +23,9 @@ const MAX_FIELD_LEN=2000,MAX_PAGE_SIZE=200,DEFAULT_PAGE_SIZE=100;
  *  volume de escrita esperado nesta fila é baixo; a proteção contra nota duplicada (mesmo
  *  texto, mesmo agente, última entrada) continua valendo igual. */
 export async function GET(request:Request){
- if(!verifyOpenClawRequest(request))return NextResponse.json({error:"Não autorizado."},{status:401});
+ // Aceita tanto o segredo compartilhado quanto uma credencial dedicada por agente (quando/se
+ // provisionada) — mesmo ajuste de app/api/integrations/openclaw/occurrences/route.ts.
+ if(!identifyOpenClawAgent(request).authenticated)return NextResponse.json({error:"Não autorizado."},{status:401});
  try{
   const url=new URL(request.url);
   const status=url.searchParams.get("status")||"",priority=url.searchParams.get("priority")||"";

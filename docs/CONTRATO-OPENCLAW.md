@@ -65,9 +65,11 @@ Authorization: Bearer <OPENCLAW_API_KEY>
 
   Quando (e se) Glauber decidir emitir esses segredos (`wrangler secret put
   OPENCLAW_API_KEY_PANTERA` / `..._SENHOR_BARRIGA`, mesmo processo manual do `OPENCLAW_API_KEY`
-  hoje), `POST /api/integrations/openclaw/occurrences` passa a identificar o agente **só pelo
-  Bearer usado** (`lib/openclaw.ts`'s `identifyOpenClawAgent`) — o campo `agent` do corpo se torna
-  opcional e, se enviado, precisa bater com a credencial usada (senão `400`). **Enquanto nenhum
+  hoje), tanto o `GET` quanto o `POST` de `/api/integrations/openclaw/occurrences` e
+  `/api/integrations/openclaw/stock-alerts` passam a aceitar essa credencial dedicada (ambos os
+  métodos usam `identifyOpenClawAgent`, `lib/openclaw.ts` — antes só o `POST` aceitava). No
+  `POST`, o agente passa a ser identificado **só pelo Bearer usado** — o campo `agent` do corpo se
+  torna opcional e, se enviado, precisa bater com a credencial usada (senão `400`). **Enquanto nenhum
   segredo dedicado existir** (estado atual), a rota continua no modo de hoje: Bearer compartilhado
   + `agent` do corpo restrito à allow-list — um modo deliberadamente mais fraco, registrado como
   tal em cada nota gravada por este caminho (`audit_log` ganha o sufixo "identidade via allow-list

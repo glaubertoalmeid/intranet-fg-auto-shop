@@ -89,7 +89,14 @@ function useStockAlerts(){
  *  addendum do contrato OpenClaw (ver docs/CONTRATO-OPENCLAW.md). */
 function AttentionCenter({alerts,loading,onNavigate}:{alerts:ActionItem[];loading:boolean;onNavigate:()=>void}){
  const open=alerts.filter(a=>a.status!=="concluido").sort((a,b)=>(b.capital_tied_up||0)-(a.capital_tied_up||0));
- const capitalTotal=open.reduce((s,a)=>s+(a.capital_tied_up||0),0);
+ // Um mesmo produto pode ter mais de um alerta simultâneo (ex.: "excesso" e "parado_30" ao
+ // mesmo tempo) — cada um carrega o capital_tied_up CHEIO do mesmo estoque físico (achado real
+ // da validação da Sprint 02: 83 produtos, R$ 22.636,42 somados em dobro em produção). A soma
+ // do indicador precisa contar o capital de cada produto UMA vez só; os cartões continuam
+ // listando cada alerta separadamente (são problemas distintos, mesmo que do mesmo produto).
+ const capitalByProduct=new Map<string,number>();
+ for(const a of open)if(a.bling_product_id){const v=a.capital_tied_up||0;if(v>(capitalByProduct.get(a.bling_product_id)||0))capitalByProduct.set(a.bling_product_id,v)}
+ const capitalTotal=[...capitalByProduct.values()].reduce((s,v)=>s+v,0);
  if(loading)return <section className="panel"><p className="loading">Carregando central de atenção…</p></section>;
  return <section className="panel">
   <div className="table-head" style={{border:0,padding:"4px 0 14px"}}><strong>Central de atenção — estoque</strong><span> · {open.length} alerta(s) aberto(s) · {money(capitalTotal)} em capital imobilizado</span>{open.length>0&&<button className="secondary" style={{marginLeft:"auto"}} onClick={onNavigate}>Ver todos na aba Estoque →</button>}</div>

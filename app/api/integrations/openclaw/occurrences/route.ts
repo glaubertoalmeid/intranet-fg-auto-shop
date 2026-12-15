@@ -1,5 +1,5 @@
 import {NextResponse} from "next/server";
-import {verifyOpenClawRequest,isAllowedOpenClawAgent,identifyOpenClawAgent} from "../../../../../lib/openclaw";
+import {isAllowedOpenClawAgent,identifyOpenClawAgent} from "../../../../../lib/openclaw";
 import {logAudit} from "../../../../../lib/audit";
 import {getSupabase} from "../../../../../lib/supabase";
 import {appendOpenClawNote} from "../../../../../lib/cmv-occurrences-store";
@@ -20,7 +20,10 @@ const MAX_FIELD_LEN=2000,MAX_PAGE_SIZE=200,DEFAULT_PAGE_SIZE=100;
  *    (app/api/marketplaces/bling/cmv/occurrences/route.ts PATCH), por decisão explícita
  *    da Entrega 2: "não permitir alteração comercial automática nesta etapa". */
 export async function GET(request:Request){
- if(!verifyOpenClawRequest(request))return NextResponse.json({error:"Não autorizado."},{status:401});
+ // Aceita tanto o segredo compartilhado quanto uma credencial dedicada por agente (quando/se
+ // provisionada) — ver identifyOpenClawAgent em lib/openclaw.ts. Antes, só o segredo
+ // compartilhado funcionava aqui, mesmo já existindo suporte a credencial dedicada no POST.
+ if(!identifyOpenClawAgent(request).authenticated)return NextResponse.json({error:"Não autorizado."},{status:401});
  try{
   const url=new URL(request.url);
   const status=url.searchParams.get("status")||"",classification=url.searchParams.get("classification")||"";
