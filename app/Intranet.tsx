@@ -38,7 +38,6 @@ const nav = [
   { id:"cnpj" as Section, icon:"search" as IconName, label:"Consulta de CNPJ" },
   { id:"relatorios_cmv" as Section, icon:"chart" as IconName, label:"Gestão de Rentabilidade" },
   { id:"comercial" as Section, icon:"money" as IconName, label:"Comercial" },
-  { id:"atendimentos" as Section, icon:"chat" as IconName, label:"Atendimentos e Leads" },
   { id:"devolucoes" as Section, icon:"return" as IconName, label:"Central de Devoluções" },
   { id:"suprimentos" as Section, icon:"box" as IconName, label:"Gestão de Suprimentos" },
   { id:"inteligencia_comercial" as Section, icon:"settings" as IconName, label:"Inteligência Comercial" },

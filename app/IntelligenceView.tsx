@@ -13,17 +13,23 @@ const money=(v:number|null)=>v===null?"—":new Intl.NumberFormat("pt-BR",{style
 const pct=(v:number|null)=>v===null?"—":`${v.toFixed(1).replace(".",",")}%`;
 const opportunityLabel:Record<string,string>={cotacao_fornecedor:"Zerado que vende",oferta_parado:"Parado com estoque",lacuna_canal:"Possível lacuna de anúncio",kit_pronto:"Kit pronto",kit_bloqueado:"Kit bloqueado"};
 
-const TABS=[
+type TabId="visao_geral"|"anuncios"|"concorrentes"|"oportunidades"|"precos_margens"|"estoque_compras"|"plano_acao"|"assistente";
+// "Concorrentes" e "Estoque e compras" retiradas da navegação (proposta de simplificação
+// IC × Suprimentos, 2026-12): Concorrentes por ainda não ter registro/homologação operacional
+// (competitor_listings com 0 linhas em produção); Estoque e compras por ser um resumo redundante
+// da aba Compras de Gestão de Suprimentos. Componentes (Concorrentes/EstoqueCompras), rotas de API
+// e tabelas continuam intactos — só sem botão de acesso, mesmo padrão já usado na remoção de
+// "Atendimentos e Leads" do menu principal. Pra reativar: devolver a entrada correspondente aqui.
+const TABS:{id:TabId;label:string}[]=[
  {id:"visao_geral",label:"Visão geral"},
  {id:"anuncios",label:"Meus anúncios"},
- {id:"concorrentes",label:"Concorrentes"},
  {id:"oportunidades",label:"Oportunidades"},
+ // "concorrentes" fica fora da lista acima (oculta), mas o bloco de render abaixo continua
+ // íntegro — reativar é só devolver {id:"concorrentes",label:"Concorrentes"} aqui.
  {id:"precos_margens",label:"Preços e margens"},
- {id:"estoque_compras",label:"Estoque e compras"},
  {id:"plano_acao",label:"Plano de ação"},
  {id:"assistente",label:"Assistente IA"},
-] as const;
-type TabId=typeof TABS[number]["id"];
+];
 
 function useProducts(){
  const [products,setProducts]=useState<Product[]>([]);
