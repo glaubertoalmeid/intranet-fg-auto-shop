@@ -283,3 +283,23 @@ código foi escrito para eles.
 - Não ampliar o acesso a dado financeiro sem autorização separada.
 
 Nenhuma dessas atividades foi iniciada.
+
+## Backlog futuro — Faturamento (pedidos cancelados), registrado em 2026-12-17
+
+Achado da entrega "Evolução cronológica do faturamento" (Comercial): o faturamento hoje exibido no
+módulo Comercial (`app/api/commercial/route.ts` e o novo `app/api/commercial/revenue-timeline/route.ts`,
+que reaproveita a mesma regra de propósito, pra reconciliar com o total já existente) **não filtra
+pedidos cancelados** (`cmv_sales.cancelled=true`) — são incluídos no total. Confirmado em produção,
+só leitura: 3 de 811 linhas (R$656,77) num recorte de 31 dias estavam marcadas como canceladas e,
+mesmo assim, entraram no faturamento somado.
+
+Registrado para avaliação futura, **sem implementar correção nesta entrega**:
+- Revisar se "faturamento" deveria excluir pedidos cancelados (e, se sim, em quais telas — Comercial,
+  CMV, ambos).
+- Quantificar o impacto financeiro real desse comportamento ao longo do tempo (não só na amostra de
+  31 dias já checada).
+- Verificar como o projeto trata cancelamento parcial de um pedido (só alguns itens), devolução e
+  estorno — se `cancelled` é por pedido inteiro ou por item, e se há um caminho de dado separado pra
+  devolução (ex.: Central de Devoluções) que hoje não conversa com essa contabilização de faturamento.
+
+Nenhuma dessas atividades foi iniciada.
