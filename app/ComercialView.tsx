@@ -1,11 +1,19 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useEffect,useMemo,useState} from "react";
 
 type Group={label:string;revenue:number;cmv:number;profit:number;margin:number;quantity:number;orders:number;ticketMedio:number};
 type Data={from:string;to:string;empty?:boolean;totals:Group;byChannel:Group[];bySeller:Group[];byBrand:Group[];byCategory:Group[];topProducts:(Group&{sku:string})[];bottomProducts:(Group&{sku:string})[];topCustomers:Group[];leaders:{revenueLeader:Group|null;profitLeader:Group|null}};
 
 const money=(v:number)=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(v||0);
 const pct=(v:number)=>`${(v||0).toFixed(1).replace(".",",")}%`;
+
+type TimelineDay={date:string;weekday:string;revenue:number;orders:number;ticketMedio:number;available:boolean;inProgress:boolean;byChannel:{label:string;revenue:number}[]};
+type TimelinePeriod={label:string;revenue:number;orders:number;inProgress?:boolean};
+type TimelineData={from:string;to:string;channel:string;totalDays:number;elapsedDays:number;days:TimelineDay[];weeks:TimelinePeriod[];months:TimelinePeriod[];totals:{revenue:number;orders:number;ticketMedio:number};dailyAverage:number;bestDay:TimelineDay|null;worstDay:TimelineDay|null;comparison:{previousFrom:string;previousTo:string;previousRevenue:number;pct:number|null;reason?:string}};
+
+const dateBR=(d:string)=>new Intl.DateTimeFormat("pt-BR",{day:"2-digit",month:"2-digit",timeZone:"UTC"}).format(new Date(`${d}T00:00:00Z`));
+const weekdayLong=(d:string)=>{const s=new Intl.DateTimeFormat("pt-BR",{weekday:"long",timeZone:"UTC"}).format(new Date(`${d}T00:00:00Z`));return s.charAt(0).toUpperCase()+s.slice(1)};
+const signedPct=(v:number|null)=>v===null?"—":`${v>=0?"+":""}${v.toFixed(1).replace(".",",")}%`;
 
 export default function ComercialView(){
  // Padrão = mês vigente (dia 1 até hoje), pela data local — toISOString() é UTC e vira o dia seguinte à noite.
@@ -19,6 +27,7 @@ export default function ComercialView(){
  const totals=data?.totals||{revenue:0,cmv:0,profit:0,margin:0,quantity:0,orders:0,ticketMedio:0};
  const {revenueLeader,profitLeader}=data?.leaders||{revenueLeader:null,profitLeader:null};
  const sameLeader=revenueLeader&&profitLeader&&revenueLeader.label===profitLeader.label;
+ const channelNames=useMemo(()=>(data?.byChannel||[]).map(c=>c.label),[data]);
 
  return <div className="cmv-area comercial-area">
   <header className="cmv-head"><div><p className="eyebrow">COMERCIAL</p><h1>De onde vem o faturamento</h1><p>Canais, vendedores, marcas, categorias, produtos e clientes.</p></div></header>
@@ -37,6 +46,8 @@ export default function ComercialView(){
     <article className="panel"><span>LUCRO BRUTO</span><strong>{money(totals.profit)}</strong></article>
     <article className="panel"><span>MARGEM</span><strong>{pct(totals.margin)}</strong></article>
    </section>
+
+   <RevenueTimeline from={data?.from||""} to={data?.to||""} channels={channelNames}/>
 
    {revenueLeader&&profitLeader&&<section className="leader-callout">
     <div><span>CANAL QUE MAIS VENDE</span><strong>{revenueLeader.label}</strong><small>{money(revenueLeader.revenue)} em faturamento</small></div>
@@ -117,4 +128,131 @@ function ProductTable({title,rows}:{title:string;rows:(Group&{sku:string})[]}){
   <div className="cmv-columns comercial-columns"><span>Produto</span><span>Qtd.</span><span>Faturamento</span><span>Margem</span></div>
   {rows.length?rows.map(r=><div className="cmv-columns comercial-columns" key={`${r.label}-${r.sku}`}><span><strong>{r.label}</strong><small>{r.sku}</small></span><span>{r.quantity}</span><span>{money(r.revenue)}</span><span>{pct(r.margin)}</span></div>):<div className="cmv-empty small"><p>Sem dados no período.</p></div>}
  </section>;
+}
+
+// Evolução do faturamento (Comercial) — reaproveita a mesma cmv_sales/revenue já usada pelo
+// restante do Comercial (mesma regra de contabilização, mesmo filtro de período), só reagrupada
+// por dia/semana/mês em vez de por canal/vendedor. Busca própria em /api/commercial/revenue-timeline,
+// disparada só quando o período já aplicado muda (data?.from/data?.to), nunca a cada tecla do filtro.
+function RevenueTimeline({from,to,channels}:{from:string;to:string;channels:string[]}){
+ const [channel,setChannel]=useState("all");
+ const [granularity,setGranularity]=useState<"diario"|"semanal"|"mensal"|"acumulado">("diario");
+ const [timeline,setTimeline]=useState<TimelineData|null>(null);
+ const [loading,setLoading]=useState(true);
+ const [selected,setSelected]=useState<number|null>(null);
+
+ useEffect(()=>{
+  if(!from||!to)return;
+  setLoading(true);setSelected(null); // eslint-disable-line react-hooks/set-state-in-effect -- carga via fetch ao mudar período/canal, mesmo padrão já usado nas outras telas do app
+  const qs=new URLSearchParams({from,to});
+  if(channel!=="all")qs.set("channel",channel);
+  fetch(`/api/commercial/revenue-timeline?${qs}`).then(r=>r.ok?r.json():null).then(d=>{if(d&&!d.error)setTimeline(d)}).finally(()=>setLoading(false));
+ },[from,to,channel]);
+
+ const cumulative=useMemo(()=>{
+  if(!timeline)return [];
+  let running=0;
+  return timeline.days.map(d=>{if(d.available)running+=d.revenue;return {...d,cumulative:running}});
+ },[timeline]);
+
+ if(!from||!to)return null;
+
+ return <section className="panel revenue-timeline">
+  <div className="table-head revenue-timeline-head">
+   <strong>Evolução do faturamento</strong>
+   <div className="revenue-timeline-controls">
+    <select value={channel} onChange={e=>setChannel(e.target.value)}>
+     <option value="all">Todos os canais</option>
+     {channels.map(c=><option key={c} value={c}>{c}</option>)}
+    </select>
+    <div className="purchasing-tabs revenue-granularity-tabs">
+     {(["diario","semanal","mensal","acumulado"] as const).map(g=><button key={g} type="button" className={granularity===g?"tab active":"tab"} onClick={()=>setGranularity(g)}>{g==="diario"?"Diário":g==="semanal"?"Semanal":g==="mensal"?"Mensal":"Acumulado"}</button>)}
+    </div>
+   </div>
+  </div>
+
+  {loading?<div className="loading">Carregando…</div>:!timeline?<div className="cmv-empty small"><p>Não foi possível carregar a evolução do faturamento.</p></div>:<>
+   <div className="revenue-timeline-kpis">
+    <article><span>FATURAMENTO DO PERÍODO</span><strong>{money(timeline.totals.revenue)}</strong></article>
+    <article><span>MÉDIA DIÁRIA</span><strong>{money(timeline.dailyAverage)}</strong></article>
+    <article><span>MELHOR DIA</span><strong>{timeline.bestDay?money(timeline.bestDay.revenue):"—"}</strong><small>{timeline.bestDay?dateBR(timeline.bestDay.date):"sem vendas no período"}</small></article>
+    <article><span>PIOR DIA</span><strong>{timeline.worstDay?money(timeline.worstDay.revenue):"—"}</strong><small>{timeline.worstDay?dateBR(timeline.worstDay.date):"sem vendas no período"}</small></article>
+    <article><span>PEDIDOS</span><strong>{timeline.totals.orders}</strong></article>
+    <article><span>VS. PERÍODO ANTERIOR</span><strong className={timeline.comparison.pct!==null&&timeline.comparison.pct<0?"revenue-neg":timeline.comparison.pct!==null&&timeline.comparison.pct>0?"revenue-pos":""}>{timeline.comparison.reason==="dia_em_andamento"?"—":signedPct(timeline.comparison.pct)}</strong><small>{timeline.comparison.reason==="dia_em_andamento"?"dia ainda em andamento, sem dia completo pra comparar":timeline.comparison.previousRevenue?`período anterior: ${money(timeline.comparison.previousRevenue)}`:"sem base de comparação"}</small></article>
+   </div>
+
+   {granularity==="acumulado"
+    ?<CumulativeChart days={cumulative}/>
+    :<BarTimeline
+       rows={
+        granularity==="diario"?timeline.days.map(d=>({key:d.date,label:dateBR(d.date),revenue:d.revenue,available:d.available,inProgress:d.inProgress})):
+        granularity==="semanal"?timeline.weeks.map(w=>({key:w.label,label:w.label,revenue:w.revenue,available:true,inProgress:!!w.inProgress})):
+        timeline.months.map(m=>({key:m.label,label:m.label,revenue:m.revenue,available:true,inProgress:!!m.inProgress}))
+       }
+       selectable={granularity==="diario"}
+       selected={selected}
+       onSelect={setSelected}
+     />}
+
+   {granularity==="diario"&&selected!==null&&timeline.days[selected]&&<DayDetail day={timeline.days[selected]}/>}
+  </>}
+ </section>;
+}
+
+function BarTimeline({rows,selectable,selected,onSelect}:{rows:{key:string;label:string;revenue:number;available:boolean;inProgress:boolean}[];selectable:boolean;selected:number|null;onSelect:(i:number|null)=>void}){
+ if(!rows.length)return <div className="cmv-empty small"><p>Sem dados no período.</p></div>;
+ const max=Math.max(...rows.filter(r=>r.available).map(r=>r.revenue),1);
+ const labelEvery=Math.max(1,Math.ceil(rows.length/14));
+ return <div className="revenue-chart-wrap">
+  <div className="revenue-bar-row" style={{minWidth:`${Math.max(rows.length*28,160)}px`}}>
+   {rows.map((r,i)=>{
+    const heightPct=r.available?(r.revenue>0?Math.max((r.revenue/max)*100,2):0):0;
+    const cls=["revenue-bar-col"];
+    if(!r.available)cls.push("future");
+    if(r.inProgress)cls.push("today");
+    if(selectable)cls.push("clickable");
+    if(selected===i)cls.push("selected");
+    return <div className={cls.join(" ")} key={r.key} onClick={()=>selectable&&onSelect(selected===i?null:i)} title={`${r.label} · ${r.available?money(r.revenue):"dado indisponível"}`}>
+     <div className="revenue-bar-track">{r.available?<div className="revenue-bar-fill"style={{height:`${heightPct}%`}}/>:<div className="revenue-bar-placeholder"/>}</div>
+     {i%labelEvery===0&&<span className="revenue-bar-label">{r.label}</span>}
+    </div>;
+   })}
+  </div>
+ </div>;
+}
+
+function CumulativeChart({days}:{days:(TimelineDay&{cumulative:number})[]}){
+ const available=days.filter(d=>d.available);
+ if(!available.length)return <div className="cmv-empty small"><p>Sem dados no período.</p></div>;
+ const max=Math.max(...available.map(d=>d.cumulative),1);
+ const w=Math.max(days.length*8,320),h=180;
+ const pts=days.map((d,i)=>({x:(i/Math.max(days.length-1,1))*w,y:d.available?h-(d.cumulative/max)*h:null,d}));
+ const linePts=pts.filter((p):p is {x:number;y:number;d:TimelineDay&{cumulative:number}}=>p.y!==null);
+ const path=linePts.map((p,i)=>`${i===0?"M":"L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+ const last=linePts[linePts.length-1];
+ return <div className="revenue-chart-wrap">
+  <svg className="revenue-line-svg" viewBox={`0 0 ${w} ${h}`} style={{minWidth:`${w}px`}} preserveAspectRatio="none" role="img" aria-label="Faturamento acumulado no período">
+   {[0,0.5,1].map(f=><line key={f} x1={0} x2={w} y1={h-f*h} y2={h-f*h} className="revenue-gridline"/>)}
+   <path d={path} className="revenue-line-path" fill="none"/>
+   {last&&<circle cx={last.x} cy={last.y} r={4} className="revenue-line-dot"/>}
+  </svg>
+ </div>;
+}
+
+function DayDetail({day}:{day:TimelineDay}){
+ const total=day.byChannel.reduce((a,c)=>a+c.revenue,0);
+ return <div className="panel revenue-daydetail">
+  <div className="table-head"><strong>{weekdayLong(day.date)}, {dateBR(day.date)}</strong>{day.inProgress&&<span className="revenue-badge-progress">Dia em andamento</span>}</div>
+  <div className="revenue-daydetail-kpis">
+   <article><span>FATURAMENTO</span><strong>{money(day.revenue)}</strong></article>
+   <article><span>PEDIDOS</span><strong>{day.orders}</strong></article>
+   <article><span>TICKET MÉDIO</span><strong>{money(day.ticketMedio)}</strong></article>
+  </div>
+  {day.byChannel.length?<div className="revenue-daydetail-channels">
+   <div className="channel-stack-bar">{day.byChannel.map(c=><div key={c.label} style={{width:`${total?(c.revenue/total)*100:0}%`,background:colorForChannel(c.label)}} title={`${c.label} · ${money(c.revenue)}`}/>)}</div>
+   <ul className="channel-stack-legend">
+    {day.byChannel.map(c=><li key={c.label}><span className="legend-dot" style={{background:colorForChannel(c.label)}}/>{c.label}<b>{money(c.revenue)}</b><small>{total?pct((c.revenue/total)*100):"0,0%"}</small></li>)}
+   </ul>
+  </div>:<div className="cmv-empty small"><p>Sem vendas neste dia.</p></div>}
+ </div>;
 }
