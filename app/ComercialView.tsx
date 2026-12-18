@@ -227,40 +227,56 @@ function BarTimeline({rows,selectable,selected,onSelect}:{rows:{key:string;label
  const max=Math.max(...rows.filter(r=>r.available).map(r=>r.revenue),1);
  const {axisMax,ticks}=buildAxisTicks(max);
  // Barras preenchem a largura toda (flex:1 por coluna) — rótulo de todo dia só cabe sem
- // sobreposição até ~8 colunas; acima disso, espaça e inclina a cada N colunas.
+ // sobreposição até ~8 colunas; acima disso, espaça e inclina a cada N colunas. O dia em
+ // andamento sempre mostra o próprio rótulo (com "*"), mesmo fora do espaçamento normal.
  const compact=rows.length>8;
  const labelEvery=Math.max(1,Math.ceil(rows.length/(compact?16:rows.length)));
  const showValues=rows.length<=20;
+ const hasInProgress=rows.some(r=>r.inProgress);
  return <div className="revenue-chart-wrap">
-  <div className="revenue-plot">
-   <div className="revenue-gridlines">
-    {ticks.map(t=><div key={t} className="revenue-gridline-h" style={{bottom:`${axisMax?(t/axisMax)*100:0}%`}}><span className="revenue-gridline-value">{moneyAxis(t)}</span></div>)}
+  <div className="revenue-chart-grid">
+   {/* Eixo Y em coluna própria — nunca sobrepõe as barras nem o eixo X, que fica numa linha
+      própria abaixo do gráfico (não dentro de cada coluna), garantindo que toda barra tenha
+      exatamente a mesma linha de base, tenha ou não rótulo de data visível. */}
+   <div className="revenue-yaxis">
+    {ticks.map(t=><span key={t} className="revenue-ytick" style={{bottom:`${axisMax?(t/axisMax)*100:0}%`}}>{moneyAxis(t)}</span>)}
    </div>
-   <div className="revenue-bar-row">
-    {rows.map((r,i)=>{
-     const heightPct=r.available?(r.revenue>0?Math.max((r.revenue/axisMax)*100,1.5):0):0;
-     const cls=["revenue-bar-col"];
-     if(!r.available)cls.push("future");
-     if(r.inProgress)cls.push("today");
-     if(selectable)cls.push("clickable");
-     if(selected===i)cls.push("selected");
-     if(tooltipIndex===i)cls.push("tooltip-active");
-     return <div className={cls.join(" ")} key={r.key} onClick={()=>{setTooltipIndex(p=>p===i?null:i);if(selectable)onSelect(selected===i?null:i)}}>
-      <div className="revenue-bar-track">
-       {r.available?<div className="revenue-bar-fill" style={{height:`${heightPct}%`}}>
-         {showValues&&r.revenue>0&&<span className="revenue-bar-value">{moneyAxis(r.revenue)}</span>}
-        </div>:<div className="revenue-bar-placeholder"/>}
-       <div className="revenue-bar-tooltip">
-        <strong>{r.label}</strong>
-        <span>{r.available?money(r.revenue):"Dado indisponível"}</span>
-        {r.available&&<span>{r.orders} pedido{r.orders===1?"":"s"}</span>}
-       </div>
-      </div>
-      {i%labelEvery===0&&<span className={compact?"revenue-bar-label rotated":"revenue-bar-label"}>{r.label}</span>}
-     </div>;
-    })}
+   <div className="revenue-plot-col">
+    <div className="revenue-plot">
+     <div className="revenue-gridlines">
+      {ticks.map(t=><div key={t} className="revenue-gridline-h" style={{bottom:`${axisMax?(t/axisMax)*100:0}%`}}/>)}
+     </div>
+     <div className="revenue-bar-row">
+      {rows.map((r,i)=>{
+       const heightPct=r.available?(r.revenue>0?Math.max((r.revenue/axisMax)*100,1.5):0):0;
+       const cls=["revenue-bar-col"];
+       if(!r.available)cls.push("future");
+       if(r.inProgress)cls.push("today");
+       if(selectable)cls.push("clickable");
+       if(selected===i)cls.push("selected");
+       if(tooltipIndex===i)cls.push("tooltip-active");
+       return <div className={cls.join(" ")} key={r.key} onClick={()=>{setTooltipIndex(p=>p===i?null:i);if(selectable)onSelect(selected===i?null:i)}}>
+        <div className="revenue-bar-track">
+         {r.available?<div className="revenue-bar-fill" style={{height:`${heightPct}%`}}>
+           {showValues&&r.revenue>0&&<span className="revenue-bar-value">{moneyAxis(r.revenue)}</span>}
+          </div>:<div className="revenue-bar-placeholder"/>}
+         <div className="revenue-bar-tooltip">
+          <strong>{r.label}</strong>
+          <span>{r.available?money(r.revenue):"Dado indisponível"}</span>
+          {r.available&&<span>{r.orders} pedido{r.orders===1?"":"s"}</span>}
+          {r.inProgress&&<span className="revenue-tooltip-partial">Valor parcial — dia ainda não fechado</span>}
+         </div>
+        </div>
+       </div>;
+      })}
+     </div>
+     <div className="revenue-xaxis-row">
+      {rows.map((r,i)=><span key={r.key} className={compact?"revenue-bar-label rotated":"revenue-bar-label"}>{(i%labelEvery===0||r.inProgress)?`${r.label}${r.inProgress?"*":""}`:""}</span>)}
+     </div>
+    </div>
    </div>
   </div>
+  {hasInProgress&&<p className="revenue-chart-note">* dia em andamento — valor parcial, ainda não fechado</p>}
  </div>;
 }
 
