@@ -14,6 +14,21 @@ type TimelineData={from:string;to:string;channel:string;totalDays:number;elapsed
 const dateBR=(d:string)=>new Intl.DateTimeFormat("pt-BR",{day:"2-digit",month:"2-digit",timeZone:"UTC"}).format(new Date(`${d}T00:00:00Z`));
 const weekdayLong=(d:string)=>{const s=new Intl.DateTimeFormat("pt-BR",{weekday:"long",timeZone:"UTC"}).format(new Date(`${d}T00:00:00Z`));return s.charAt(0).toUpperCase()+s.slice(1)};
 const signedPct=(v:number|null)=>v===null?"—":`${v>=0?"+":""}${v.toFixed(1).replace(".",",")}%`;
+const moneyAxis=(v:number)=>{const abs=Math.abs(v);if(abs>=1000000)return `R$ ${(v/1000000).toFixed(1).replace(".",",")}mi`;if(abs>=1000)return `R$ ${(v/1000).toFixed(v%1000===0?0:1).replace(".",",")}mil`;return money(v)};
+// Escala "redonda" pro eixo Y (0, step, 2*step...) em vez do valor máximo bruto — mesma técnica de qualquer
+// biblioteca de gráfico, implementada à mão aqui porque o projeto não usa lib de gráfico (ver globals.css).
+function buildAxisTicks(max:number){
+ if(max<=0)return {axisMax:10,ticks:[0,10]};
+ const rough=max/4,mag=Math.pow(10,Math.floor(Math.log10(rough))),norm=rough/mag;
+ const step=(norm<1.5?1:norm<3?2:norm<7?5:10)*mag;
+ const axisMax=Math.ceil(max/step)*step;
+ const ticks:number[]=[];
+ for(let v=0;v<=axisMax+1e-9;v+=step)ticks.push(Math.round(v*100)/100);
+ return {axisMax,ticks};
+}
+// Nome comercial simplificado só pra exibição (ex.: "Shopee - Via APP Bling 14/04/2025 12:49:59" -> "Shopee") —
+// nunca usado como chave de agrupamento/cor/filtro, que continuam no identificador completo original.
+const simplifyChannelName=(label:string)=>label.split(" - ")[0].trim()||label;
 
 export default function ComercialView(){
  // Padrão = mês vigente (dia 1 até hoje), pela data local — toISOString() é UTC e vira o dia seguinte à noite.
@@ -163,7 +178,7 @@ function RevenueTimeline({from,to,channels}:{from:string;to:string;channels:stri
    <div className="revenue-timeline-controls">
     <select value={channel} onChange={e=>setChannel(e.target.value)}>
      <option value="all">Todos os canais</option>
-     {channels.map(c=><option key={c} value={c}>{c}</option>)}
+     {channels.map(c=><option key={c} value={c}>{simplifyChannelName(c)}</option>)}
     </select>
     <div className="purchasing-tabs revenue-granularity-tabs">
      {(["diario","semanal","mensal","acumulado"] as const).map(g=><button key={g} type="button" className={granularity===g?"tab active":"tab"} onClick={()=>setGranularity(g)}>{g==="diario"?"Diário":g==="semanal"?"Semanal":g==="mensal"?"Mensal":"Acumulado"}</button>)}
@@ -173,11 +188,11 @@ function RevenueTimeline({from,to,channels}:{from:string;to:string;channels:stri
 
   {loading?<div className="loading">Carregando…</div>:!timeline?<div className="cmv-empty small"><p>Não foi possível carregar a evolução do faturamento.</p></div>:<>
    <div className="revenue-timeline-kpis">
-    <article><span>FATURAMENTO DO PERÍODO</span><strong>{money(timeline.totals.revenue)}</strong></article>
+    {channel!=="all"&&<article><span>FATURAMENTO · {simplifyChannelName(channel).toUpperCase()}</span><strong>{money(timeline.totals.revenue)}</strong></article>}
     <article><span>MÉDIA DIÁRIA</span><strong>{money(timeline.dailyAverage)}</strong></article>
     <article><span>MELHOR DIA</span><strong>{timeline.bestDay?money(timeline.bestDay.revenue):"—"}</strong><small>{timeline.bestDay?dateBR(timeline.bestDay.date):"sem vendas no período"}</small></article>
     <article><span>PIOR DIA</span><strong>{timeline.worstDay?money(timeline.worstDay.revenue):"—"}</strong><small>{timeline.worstDay?dateBR(timeline.worstDay.date):"sem vendas no período"}</small></article>
-    <article><span>PEDIDOS</span><strong>{timeline.totals.orders}</strong></article>
+    {channel!=="all"&&<article><span>PEDIDOS · {simplifyChannelName(channel).toUpperCase()}</span><strong>{timeline.totals.orders}</strong></article>}
     <article><span>VS. PERÍODO ANTERIOR</span><strong className={timeline.comparison.pct!==null&&timeline.comparison.pct<0?"revenue-neg":timeline.comparison.pct!==null&&timeline.comparison.pct>0?"revenue-pos":""}>{timeline.comparison.reason==="dia_em_andamento"?"—":signedPct(timeline.comparison.pct)}</strong><small>{timeline.comparison.reason==="dia_em_andamento"?"dia ainda em andamento, sem dia completo pra comparar":timeline.comparison.previousRevenue?`período anterior: ${money(timeline.comparison.previousRevenue)}`:"sem base de comparação"}</small></article>
    </div>
 
@@ -185,9 +200,9 @@ function RevenueTimeline({from,to,channels}:{from:string;to:string;channels:stri
     ?<CumulativeChart days={cumulative}/>
     :<BarTimeline
        rows={
-        granularity==="diario"?timeline.days.map(d=>({key:d.date,label:dateBR(d.date),revenue:d.revenue,available:d.available,inProgress:d.inProgress})):
-        granularity==="semanal"?timeline.weeks.map(w=>({key:w.label,label:w.label,revenue:w.revenue,available:true,inProgress:!!w.inProgress})):
-        timeline.months.map(m=>({key:m.label,label:m.label,revenue:m.revenue,available:true,inProgress:!!m.inProgress}))
+        granularity==="diario"?timeline.days.map(d=>({key:d.date,label:dateBR(d.date),revenue:d.revenue,orders:d.orders,available:d.available,inProgress:d.inProgress})):
+        granularity==="semanal"?timeline.weeks.map(w=>({key:w.label,label:w.label,revenue:w.revenue,orders:w.orders,available:true,inProgress:!!w.inProgress})):
+        timeline.months.map(m=>({key:m.label,label:m.label,revenue:m.revenue,orders:m.orders,available:true,inProgress:!!m.inProgress}))
        }
        selectable={granularity==="diario"}
        selected={selected}
@@ -199,24 +214,52 @@ function RevenueTimeline({from,to,channels}:{from:string;to:string;channels:stri
  </section>;
 }
 
-function BarTimeline({rows,selectable,selected,onSelect}:{rows:{key:string;label:string;revenue:number;available:boolean;inProgress:boolean}[];selectable:boolean;selected:number|null;onSelect:(i:number|null)=>void}){
+function BarTimeline({rows,selectable,selected,onSelect}:{rows:{key:string;label:string;revenue:number;orders:number;available:boolean;inProgress:boolean}[];selectable:boolean;selected:number|null;onSelect:(i:number|null)=>void}){
+ // Tooltip por toque: :hover do CSS não existe em celular/tablet — o tap já dispara onClick,
+ // então alternamos aqui uma classe que força a mesma exibição do tooltip, sem duplicar lógica de
+ // CSS. Reseta quando o conjunto de colunas muda (outro período/canal/granularidade), mas não a
+ // cada clique (a assinatura usa as chaves das linhas, não a referência do array).
+ const [tooltipIndex,setTooltipIndex]=useState<number|null>(null);
+ const rowsSignature=rows.map(r=>r.key).join("|");
+ useEffect(()=>{setTooltipIndex(null)},[rowsSignature]); // eslint-disable-line react-hooks/set-state-in-effect -- reseta o tooltip ativo ao trocar período/canal/granularidade, mesmo padrão já usado nas outras telas do app
+
  if(!rows.length)return <div className="cmv-empty small"><p>Sem dados no período.</p></div>;
  const max=Math.max(...rows.filter(r=>r.available).map(r=>r.revenue),1);
- const labelEvery=Math.max(1,Math.ceil(rows.length/14));
+ const {axisMax,ticks}=buildAxisTicks(max);
+ // Barras preenchem a largura toda (flex:1 por coluna) — rótulo de todo dia só cabe sem
+ // sobreposição até ~8 colunas; acima disso, espaça e inclina a cada N colunas.
+ const compact=rows.length>8;
+ const labelEvery=Math.max(1,Math.ceil(rows.length/(compact?16:rows.length)));
+ const showValues=rows.length<=20;
  return <div className="revenue-chart-wrap">
-  <div className="revenue-bar-row" style={{minWidth:`${Math.max(rows.length*28,160)}px`}}>
-   {rows.map((r,i)=>{
-    const heightPct=r.available?(r.revenue>0?Math.max((r.revenue/max)*100,2):0):0;
-    const cls=["revenue-bar-col"];
-    if(!r.available)cls.push("future");
-    if(r.inProgress)cls.push("today");
-    if(selectable)cls.push("clickable");
-    if(selected===i)cls.push("selected");
-    return <div className={cls.join(" ")} key={r.key} onClick={()=>selectable&&onSelect(selected===i?null:i)} title={`${r.label} · ${r.available?money(r.revenue):"dado indisponível"}`}>
-     <div className="revenue-bar-track">{r.available?<div className="revenue-bar-fill"style={{height:`${heightPct}%`}}/>:<div className="revenue-bar-placeholder"/>}</div>
-     {i%labelEvery===0&&<span className="revenue-bar-label">{r.label}</span>}
-    </div>;
-   })}
+  <div className="revenue-plot">
+   <div className="revenue-gridlines">
+    {ticks.map(t=><div key={t} className="revenue-gridline-h" style={{bottom:`${axisMax?(t/axisMax)*100:0}%`}}><span className="revenue-gridline-value">{moneyAxis(t)}</span></div>)}
+   </div>
+   <div className="revenue-bar-row">
+    {rows.map((r,i)=>{
+     const heightPct=r.available?(r.revenue>0?Math.max((r.revenue/axisMax)*100,1.5):0):0;
+     const cls=["revenue-bar-col"];
+     if(!r.available)cls.push("future");
+     if(r.inProgress)cls.push("today");
+     if(selectable)cls.push("clickable");
+     if(selected===i)cls.push("selected");
+     if(tooltipIndex===i)cls.push("tooltip-active");
+     return <div className={cls.join(" ")} key={r.key} onClick={()=>{setTooltipIndex(p=>p===i?null:i);if(selectable)onSelect(selected===i?null:i)}}>
+      <div className="revenue-bar-track">
+       {r.available?<div className="revenue-bar-fill" style={{height:`${heightPct}%`}}>
+         {showValues&&r.revenue>0&&<span className="revenue-bar-value">{moneyAxis(r.revenue)}</span>}
+        </div>:<div className="revenue-bar-placeholder"/>}
+       <div className="revenue-bar-tooltip">
+        <strong>{r.label}</strong>
+        <span>{r.available?money(r.revenue):"Dado indisponível"}</span>
+        {r.available&&<span>{r.orders} pedido{r.orders===1?"":"s"}</span>}
+       </div>
+      </div>
+      {i%labelEvery===0&&<span className={compact?"revenue-bar-label rotated":"revenue-bar-label"}>{r.label}</span>}
+     </div>;
+    })}
+   </div>
   </div>
  </div>;
 }
@@ -249,9 +292,9 @@ function DayDetail({day}:{day:TimelineDay}){
    <article><span>TICKET MÉDIO</span><strong>{money(day.ticketMedio)}</strong></article>
   </div>
   {day.byChannel.length?<div className="revenue-daydetail-channels">
-   <div className="channel-stack-bar">{day.byChannel.map(c=><div key={c.label} style={{width:`${total?(c.revenue/total)*100:0}%`,background:colorForChannel(c.label)}} title={`${c.label} · ${money(c.revenue)}`}/>)}</div>
+   <div className="channel-stack-bar">{day.byChannel.map(c=><div key={c.label} style={{width:`${total?(c.revenue/total)*100:0}%`,background:colorForChannel(c.label)}} title={`${simplifyChannelName(c.label)} · ${money(c.revenue)}`}/>)}</div>
    <ul className="channel-stack-legend">
-    {day.byChannel.map(c=><li key={c.label}><span className="legend-dot" style={{background:colorForChannel(c.label)}}/>{c.label}<b>{money(c.revenue)}</b><small>{total?pct((c.revenue/total)*100):"0,0%"}</small></li>)}
+    {day.byChannel.map(c=><li key={c.label}><span className="legend-dot" style={{background:colorForChannel(c.label)}}/>{simplifyChannelName(c.label)}<b>{money(c.revenue)}</b><small>{total?pct((c.revenue/total)*100):"0,0%"}</small></li>)}
    </ul>
   </div>:<div className="cmv-empty small"><p>Sem vendas neste dia.</p></div>}
  </div>;
