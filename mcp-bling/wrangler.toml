@@ -1,0 +1,10 @@
+name = "fg-mcp-bling"
+main = "src/index.ts"
+compatibility_date = "2026-12-21"
+
+# Reaproveita o mesmo banco D1 já usado pela intranet — nenhuma infraestrutura
+# nova provisionada, só uma tabela própria (bling_mcp_tokens) dentro dele.
+[[d1_databases]]
+binding = "DB"
+database_name = "intranet-fg-auto-shop-db"
+database_id = "801f8ac4-ba69-4082-a7b5-9217ec03fbb7"
