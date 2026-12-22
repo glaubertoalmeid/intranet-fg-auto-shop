@@ -360,12 +360,25 @@ async function listar_pedidos(env:Env,{dataInicial,dataFinal,pagina,limite,idsSi
  });
 }
 
+function isAtendido(pedido:any):boolean{
+ return pedido?.situacao?.valor===1;
+}
+
 async function pedidos_hoje(env:Env){
  const hoje=todayISO();
  const resp=await blingFetch(env,"/pedidos/vendas",{query:{dataInicial:hoje,dataFinal:hoje,limite:100,pagina:1}});
- const pedidos=resp?.data??[];
+ const todos=resp?.data??[];
+ const pedidos=todos.filter(isAtendido);
  const faturamento=pedidos.reduce((sum:number,p:any)=>sum+(Number(p.total)||0),0);
- return {data:hoje,quantidade_pedidos:pedidos.length,faturamento_total:faturamento,pedidos};
+ return {
+  data:hoje,
+  quantidade_pedidos:pedidos.length,
+  quantidade_pedidos_total_no_dia:todos.length,
+  faturamento_total:faturamento,
+  pedidos,
+  nota:"Conta só pedidos com situação 'Atendido' (situacao.valor===1). Pedidos em aberto/em "+
+   "andamento no dia aparecem em quantidade_pedidos_total_no_dia mas não entram no faturamento.",
+ };
 }
 
 async function vendas_por_produto(env:Env,{dataInicial,dataFinal}:{dataInicial?:string;dataFinal?:string}={}){
@@ -385,6 +398,7 @@ async function vendas_por_produto(env:Env,{dataInicial,dataFinal}:{dataInicial?:
   if(page.length<100)break;
   pagina++;
  }
+ pedidos=pedidos.filter(isAtendido);
 
  const agregado=new Map<string,any>();
 
